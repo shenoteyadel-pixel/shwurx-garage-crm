@@ -8,6 +8,7 @@ import { redirect } from "next/navigation"
 import { requirePermission, requireAnyPermission, logAction, type SessionContext } from "@/lib/rbac/context"
 import { notifyActivity } from "@/lib/activity"
 import { issueGatePass } from "@/lib/gate-pass"
+import { getInvoiceBlockers } from "@/lib/invoice-readiness"
 import type { Permission } from "@/lib/rbac/roles"
 import { STOCK_USAGE_TYPES, type StockUsageType } from "@/lib/stock-usage"
 
@@ -475,8 +476,9 @@ export async function createInvoice(payload: {
       .eq("id", payload.jobId)
       .maybeSingle()
     if (!job) return { error: "Job not found or not accessible." }
-    if (!job.master_technician_id) {
-      return { error: "Assign a Master Technician to this job card before creating the invoice." }
+    const blockers = await getInvoiceBlockers(payload.jobId)
+    if (blockers.length) {
+      return { error: `Cannot create the invoice yet:\n- ${blockers.join("\n- ")}` }
     }
 
     const { data: existing } = await supabase

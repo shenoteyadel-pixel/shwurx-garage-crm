@@ -781,7 +781,8 @@ export async function createJobFromMaster(fd: FormData): Promise<JobCreateResult
       mileage: freshMileage ?? sanitizeMileage(vehicle.mileage),
       complaint: s(fd, "complaint"),
       job_type: s(fd, "job_type") === "inspection_only" ? "inspection_only" : "repair",
-      advisor_id: s(fd, "advisor_id"),
+      // A service advisor opening a job card owns it automatically.
+      advisor_id: ctx.role === "service_advisor" ? ctx.userId : s(fd, "advisor_id"),
       technician_id: s(fd, "technician_id"),
       notes: s(fd, "notes"),
       stage: "check_in" as Stage,

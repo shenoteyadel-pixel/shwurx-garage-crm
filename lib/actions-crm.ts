@@ -469,6 +469,16 @@ export async function createInvoice(payload: {
   // Returned (not thrown) because production masks thrown server-action
   // messages and the page would crash instead of explaining the problem.
   if (payload.jobId) {
+    const { data: job } = await supabase
+      .from("jobs")
+      .select("master_technician_id")
+      .eq("id", payload.jobId)
+      .maybeSingle()
+    if (!job) return { error: "Job not found or not accessible." }
+    if (!job.master_technician_id) {
+      return { error: "Assign a Master Technician to this job card before creating the invoice." }
+    }
+
     const { data: existing } = await supabase
       .from("invoices")
       .select("id, invoice_number")

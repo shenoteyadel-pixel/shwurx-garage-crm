@@ -435,6 +435,35 @@ type InvLine = {
 
 const chargeable = (i: InvLine) => !i.billing_type || i.billing_type === "normal"
 
+const MAX_LINE_QTY = 10_000
+const MAX_UNIT_PRICE = 1_000_000
+
+/** Rejects client-supplied numbers that would corrupt totals (negative, NaN, absurdly large). */
+function checkInvoiceLine(raw: InvLine): { error: string } | { kind: InvLine["kind"]; quantity: number; unit_price: number } {
+  const label = `"${raw.description.trim().slice(0, 60)}"`
+  const kind = raw.kind === "part" || raw.kind === "labour" || raw.kind === "fee" ? raw.kind : null
+  if (!kind) return { error: `Invalid line type for ${label}.` }
+  const quantity = Number(raw.quantity)
+  if (!Number.isFinite(quantity) || quantity <= 0 || quantity > MAX_LINE_QTY) {
+    return { error: `Quantity for ${label} must be more than 0 and at most ${MAX_LINE_QTY}.` }
+  }
+  const unitPrice = Number(raw.unit_price)
+  if (!Number.isFinite(unitPrice) || unitPrice < 0 || unitPrice > MAX_UNIT_PRICE) {
+    return { error: `Price for ${label} must be between 0 and ${MAX_UNIT_PRICE}.` }
+  }
+  return { kind, quantity, unit_price: Math.round(unitPrice * 100) / 100 }
+}
+
+function checkInvoiceTotals(lines: InvLine[], rawDiscount: unknown, rawVat: unknown): { error: string } | { discount: number; vatRate: number } {
+  const vatRate = rawVat === undefined || rawVat === null || rawVat === "" ? 5 : Number(rawVat)
+  if (!Number.isFinite(vatRate) || vatRate < 0 || vatRate > 100) return { error: "VAT rate must be between 0 and 100." }
+  const discount = Number(rawDiscount) || 0
+  if (!Number.isFinite(discount) || discount < 0) return { error: "Discount can't be negative." }
+  const gross = lines.filter(chargeable).reduce((s, i) => s + i.quantity * i.unit_price, 0)
+  if (discount > gross + 0.001) return { error: "Discount can't be more than the invoice amount." }
+  return { discount: Math.round(discount * 100) / 100, vatRate }
+}
+
 function computeInvoice(items: InvLine[], discount: number, vatRate: number) {
   const billed = items.filter(chargeable)
   const partsTotal = billed.filter((i) => i.kind === "part").reduce((s, i) => s + i.quantity * i.unit_price, 0)
@@ -516,9 +545,10 @@ export async function createInvoice(payload: {
     }
   }
 
-  const vatRate = Number.isFinite(payload.vatRate) ? payload.vatRate : 5
   const lines: InvLine[] = []
-  for (const raw of payload.items.filter((l) => l.description.trim())) {
+  for (const raw of (Array.isArray(payload.items) ? payload.items : []).filter((l) => String(l?.description ?? "").trim())) {
+    const checked = checkInvoiceLine(raw)
+    if ("error" in checked) return { error: checked.error }
     const billing = raw.billing_type === "satisfaction" || raw.billing_type === "warranty" ? raw.billing_type : "normal"
     const reason = (raw.free_reason ?? "").trim()
     if (billing !== "normal" && !reason) {
@@ -531,13 +561,17 @@ export async function createInvoice(payload: {
     }
     lines.push({
       ...raw,
+      ...checked,
       billing_type: billing,
       free_reason: billing === "normal" ? null : reason.slice(0, 300),
       warranty_value: wUnit ? wValue : null,
       warranty_unit: wUnit,
     })
   }
-  const t = computeInvoice(lines, payload.discount || 0, vatRate)
+  const totals = checkInvoiceTotals(lines, payload.discount, payload.vatRate)
+  if ("error" in totals) return { error: totals.error }
+  const { discount, vatRate } = totals
+  const t = computeInvoice(lines, discount, vatRate)
 
   const { data: invNum } = await supabase.rpc("next_doc_number", { p_type: "invoice", p_prefix: "INV" })
 
@@ -555,7 +589,7 @@ export async function createInvoice(payload: {
       due_date: payload.dueDate,
       parts_total: t.partsTotal,
       labour_total: t.labourTotal,
-      discount: payload.discount || 0,
+      discount,
       subtotal: t.subtotal,
       vat_rate: vatRate,
       vat_amount: t.vat,
@@ -625,9 +659,10 @@ export async function updateInvoice(
   if (!current) return { error: "Invoice not found." }
   if (current.status === "cancelled") return { error: "A cancelled invoice can't be edited." }
 
-  const vatRate = Number.isFinite(payload.vatRate) ? payload.vatRate : 5
   const lines: InvLine[] = []
-  for (const raw of payload.items.filter((l) => l.description.trim())) {
+  for (const raw of (Array.isArray(payload.items) ? payload.items : []).filter((l) => String(l?.description ?? "").trim())) {
+    const checked = checkInvoiceLine(raw)
+    if ("error" in checked) return { error: checked.error }
     const billing = raw.billing_type === "satisfaction" || raw.billing_type === "warranty" ? raw.billing_type : "normal"
     const reason = (raw.free_reason ?? "").trim()
     if (billing !== "normal" && !reason) return { error: `Add a reason for the free item "${raw.description.trim()}".` }
@@ -636,6 +671,7 @@ export async function updateInvoice(
     if (wUnit && wValue <= 0) return { error: `Enter how many ${wUnit} of warranty for "${raw.description.trim()}".` }
     lines.push({
       ...raw,
+      ...checked,
       billing_type: billing,
       free_reason: billing === "normal" ? null : reason.slice(0, 300),
       warranty_value: wUnit ? wValue : null,
@@ -644,7 +680,10 @@ export async function updateInvoice(
   }
   if (!lines.length) return { error: "Add at least one line item." }
 
-  const t = computeInvoice(lines, payload.discount || 0, vatRate)
+  const totals = checkInvoiceTotals(lines, payload.discount, payload.vatRate)
+  if ("error" in totals) return { error: totals.error }
+  const { discount, vatRate } = totals
+  const t = computeInvoice(lines, discount, vatRate)
   const paid = Number(current.amount_paid) || 0
   if (paid > t.total + 0.01) {
     return { error: `The customer already paid ${paid.toFixed(2)}, which is more than the new total. Refund first or keep the total higher.` }
@@ -662,7 +701,7 @@ export async function updateInvoice(
       due_date: payload.dueDate,
       parts_total: t.partsTotal,
       labour_total: t.labourTotal,
-      discount: payload.discount || 0,
+      discount,
       subtotal: t.subtotal,
       vat_rate: vatRate,
       vat_amount: t.vat,

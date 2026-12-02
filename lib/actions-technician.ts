@@ -94,7 +94,7 @@ export async function assignTechnicianTask(jobId: string, formData: FormData): P
     const { data: techs } = await svc.from("profiles").select("id, role, job_title, is_active").in("id", technicianIds)
     const valid = new Set((techs ?? []).filter((t) => t.is_active && MASTER_ELIGIBLE_ROLES.includes(t.role)).map((t) => t.id))
     if (technicianIds.some((id) => !valid.has(id))) return { ok: false, error: "One of the chosen people is not an active technician." }
-    if (masterScoped && (techs ?? []).some((t) => !isMasterTeamMember(t))) {
+    if (masterScoped && (techs ?? []).some((t) => t.id !== ctx.userId && !isMasterTeamMember(t))) {
       return { ok: false, error: "The Master Technician can assign mechanical and electrical technicians only." }
     }
 

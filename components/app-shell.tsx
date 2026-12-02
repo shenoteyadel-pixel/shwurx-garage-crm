@@ -53,6 +53,7 @@ import {
   DatabaseBackup,
   Tag,
   Activity,
+  Umbrella,
 } from "lucide-react"
 
 // Nav is grouped into labeled sections so every area — especially admin tools
@@ -121,7 +122,16 @@ const NAV_GROUPS = [
     ],
   },
   {
-    label: "Insights",
+  label: "Insurance",
+  items: [
+  { href: "/insurance", label: "Insurance Dashboard", icon: Umbrella, anyOf: ["insurance.view"] },
+  { href: "/insurance/claims", label: "Insurance Claims", icon: FileText, anyOf: ["insurance.view"] },
+  { href: "/insurance/approvals", label: "Pending Approvals", icon: ListChecks, anyOf: ["insurance.view"] },
+  { href: "/insurance/companies", label: "Insurance Companies", icon: Landmark, anyOf: ["insurance.view"] },
+  ],
+  },
+  {
+  label: "Insights",
     items: [
       { href: "/reports", label: "Reports", icon: BarChart3, anyOf: ["reports.view"] },
       { href: "/reports/labour", label: "Labour Report", icon: Clock, anyOf: ["reports.view"] },

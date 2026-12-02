@@ -106,6 +106,7 @@ export type Permission =
   | "attendance.view_all" | "attendance.record" | "attendance.manage"
   | "gate_pass.release"
   | "subscriptions.manage" | "subscriptions.approve" | "subscriptions.view_assigned" | "continuity.view"
+  | "insurance.view" | "insurance.manage" | "insurance.approve"
   | "users.manage" | "permissions.manage" | "settings.manage" | "audit.view"
 
 export interface PermGroup {
@@ -241,6 +242,14 @@ export const PERMISSION_CATALOG: PermGroup[] = [
       { key: "subscriptions.approve", label: "Confirm renewal payments & verify billing portals" },
       { key: "subscriptions.view_assigned", label: "View subscriptions assigned to me only" },
       { key: "continuity.view", label: "View critical services monitoring" },
+    ],
+  },
+  {
+    group: "Insurance",
+    perms: [
+      { key: "insurance.view", label: "View insurance companies, claims and estimates" },
+      { key: "insurance.manage", label: "Create claims, estimates and manage insurers" },
+      { key: "insurance.approve", label: "Record insurer approvals; reject, cancel or total-loss claims" },
     ],
   },
   {

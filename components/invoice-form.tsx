@@ -89,7 +89,10 @@ export function InvoiceForm({
     error: string
     existingInvoiceId?: string
     existingInvoiceNumber?: string
+    blockers?: string[]
+    canOverride?: boolean
   } | null>(null)
+  const [overrideReason, setOverrideReason] = useState("")
   const [lines, setLines] = useState<Line[]>(
     prefill?.items?.length ? prefill.items.map((i) => line(i)) : [line()],
   )
@@ -116,8 +119,8 @@ export function InvoiceForm({
     }
   }
 
-  function submit() {
-    setFormError(null)
+  function submit(withOverride = false) {
+    if (!withOverride) setFormError(null)
     start(async () => {
       const common = {
         customerName,
@@ -142,7 +145,11 @@ export function InvoiceForm({
       }
       const res = editInvoiceId
         ? await updateInvoice(editInvoiceId, common)
-        : await createInvoice({ ...common, jobId: jobId || null })
+        : await createInvoice({
+            ...common,
+            jobId: jobId || null,
+            overrideReason: withOverride ? overrideReason.trim() : undefined,
+          })
       if (res?.error) setFormError(res)
     })
   }
@@ -322,21 +329,57 @@ export function InvoiceForm({
       {formError && (
         <div
           role="alert"
-          className="flex flex-col gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-foreground sm:flex-row sm:items-center sm:justify-between"
+          className="flex flex-col gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-foreground"
         >
-          <p className="text-pretty leading-relaxed">{formError.error}</p>
-          {formError.existingInvoiceId && (
-            <Button onClick={() => router.push(`/invoices/${formError.existingInvoiceId}`)}>
-              Open {formError.existingInvoiceNumber}
-            </Button>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-pretty font-medium leading-relaxed">{formError.error}</p>
+            {formError.existingInvoiceId && (
+              <Button onClick={() => router.push(`/invoices/${formError.existingInvoiceId}`)}>
+                Open {formError.existingInvoiceNumber}
+              </Button>
+            )}
+          </div>
+          {!!formError.blockers?.length && (
+            <ul className="flex list-disc flex-col gap-1 pl-5 leading-relaxed">
+              {formError.blockers.map((b) => (
+                <li key={b}>{b}</li>
+              ))}
+            </ul>
           )}
+          {!!formError.blockers?.length &&
+            (formError.canOverride ? (
+              <div className="flex flex-col gap-2 border-t border-destructive/30 pt-3">
+                <Label htmlFor="override-reason">General Manager override reason (saved to the audit log)</Label>
+                <Textarea
+                  id="override-reason"
+                  value={overrideReason}
+                  maxLength={1000}
+                  placeholder="e.g. Customer collecting urgently, parts receipt will be posted tomorrow"
+                  onChange={(e) => setOverrideReason(e.target.value)}
+                  className="min-h-16"
+                />
+                <div className="flex justify-end">
+                  <Button
+                    variant="outline"
+                    onClick={() => submit(true)}
+                    disabled={pending || overrideReason.trim().length < 10}
+                  >
+                    {pending ? "Creating…" : "Override and create invoice"}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <p className="text-muted-foreground">
+                Finish the items above, or ask the General Manager to override.
+              </p>
+            ))}
         </div>
       )}
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={() => router.back()}>
           Cancel
         </Button>
-        <Button onClick={submit} disabled={pending || !customerName.trim() || missingReason || missingWarranty}>
+        <Button onClick={() => submit()} disabled={pending || !customerName.trim() || missingReason || missingWarranty}>
           {editing ? (pending ? "Saving…" : "Save Changes") : pending ? "Creating…" : "Create Invoice"}
         </Button>
       </div>

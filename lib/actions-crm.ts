@@ -460,8 +460,18 @@ export async function createInvoice(payload: {
   vatRate: number
   notes: string
   items: InvLine[]
-}): Promise<{ error: string; existingInvoiceId?: string; existingInvoiceNumber?: string } | void> {
+  overrideReason?: string
+}): Promise<{
+  error: string
+  existingInvoiceId?: string
+  existingInvoiceNumber?: string
+  blockers?: string[]
+  canOverride?: boolean
+} | void> {
   const { supabase, user, ctx } = await guard("invoices.create")
+  const canOverride = ctx.role === "owner" || ctx.role === "general_manager"
+  const overrideReason = (payload.overrideReason ?? "").trim()
+  let overriddenBlockers: string[] = []
 
   // Prevent duplicate invoices for the same job. A job should have at most one
   // live invoice; billing it twice (e.g. a double-click or reopening "New
@@ -478,7 +488,16 @@ export async function createInvoice(payload: {
     if (!job) return { error: "Job not found or not accessible." }
     const blockers = await getInvoiceBlockers(payload.jobId)
     if (blockers.length) {
-      return { error: `Cannot create the invoice yet:\n- ${blockers.join("\n- ")}` }
+      if (!overrideReason) {
+        return { error: "Cannot create the invoice yet:", blockers, canOverride }
+      }
+      if (!canOverride) {
+        return { error: "Only the General Manager can override these checks.", blockers, canOverride }
+      }
+      if (overrideReason.length < 10) {
+        return { error: "Write a clear override reason (at least 10 characters).", blockers, canOverride }
+      }
+      overriddenBlockers = blockers
     }
 
     const { data: existing } = await supabase
@@ -567,6 +586,14 @@ export async function createInvoice(payload: {
   }
   if (payload.jobId) await applyJobDeposits(supabase, payload.jobId, inv.id, t.total)
   await logAction(ctx, "invoice.create", "invoice", inv.id, { invoice_number: invNum, total: t.total })
+  if (overriddenBlockers.length) {
+    await logAction(ctx, "invoice.readiness_override", "invoice", inv.id, {
+      invoice_number: invNum,
+      job_id: payload.jobId,
+      reason: overrideReason.slice(0, 1000),
+      skipped_checks: overriddenBlockers,
+    })
+  }
   revalidatePath("/invoices")
   redirect(`/invoices/${inv.id}`)
 }

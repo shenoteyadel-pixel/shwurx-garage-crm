@@ -1,0 +1,107 @@
+import "server-only"
+import { createServiceClient } from "@/lib/supabase/server"
+
+type SnapItem = { key?: string; kind?: string }
+
+const blank = (v: unknown) => v == null || String(v).trim() === ""
+
+/**
+ * Everything that must be finished before a job can be invoiced. Returns a
+ * list of human-readable blockers; an empty list means the job is ready.
+ * Reads with the service client because the caller has already confirmed the
+ * user can access the job, and RLS on tasks/parts would otherwise hide rows
+ * and let an unfinished job slip through.
+ */
+export async function getInvoiceBlockers(jobId: string): Promise<string[]> {
+  const db = createServiceClient()
+  const blockers: string[] = []
+
+  const [{ data: job }, { data: requests }, { data: tasks }, { data: parts }, { data: quotes }] = await Promise.all([
+    db
+      .from("jobs")
+      .select(
+        "customer_name, customer_mobile, vehicle_make, vehicle_model, plate_number, vin, complaint, diagnosis, master_technician_id, advisor_id",
+      )
+      .eq("id", jobId)
+      .maybeSingle(),
+    db
+      .from("approval_requests")
+      .select("id, status, snapshot, created_at")
+      .eq("job_id", jobId)
+      .neq("status", "superseded")
+      .order("created_at", { ascending: false }),
+    db.from("technician_tasks").select("title, status").eq("job_id", jobId),
+    db
+      .from("parts_requests")
+      .select("part_name, status")
+      .eq("job_id", jobId)
+      .is("deleted_at", null)
+      .is("returned_at", null),
+    db.from("quotations").select("id").eq("job_id", jobId).limit(1),
+  ])
+
+  if (!job) return ["Job not found."]
+
+  const missing: string[] = []
+  if (blank(job.customer_name)) missing.push("customer name")
+  if (blank(job.customer_mobile)) missing.push("customer mobile")
+  if (blank(job.vehicle_make)) missing.push("vehicle make")
+  if (blank(job.vehicle_model)) missing.push("vehicle model")
+  if (blank(job.plate_number) && blank(job.vin)) missing.push("plate number or VIN")
+  if (blank(job.complaint)) missing.push("customer complaint")
+  if (blank(job.diagnosis)) missing.push("fault diagnosis")
+  if (missing.length) blockers.push(`Job card details missing: ${missing.join(", ")}.`)
+
+  if (!job.advisor_id) blockers.push("No Service Advisor is assigned to this job card.")
+  if (!job.master_technician_id) blockers.push("Assign a Master Technician to this job card.")
+
+  const latest = (requests ?? [])[0]
+  if (!latest) {
+    blockers.push(
+      quotes?.length
+        ? "The quotation has not been sent to the customer for approval."
+        : "No quotation has been created and approved for this job.",
+    )
+  } else if (latest.status !== "approved" && latest.status !== "partial") {
+    blockers.push(
+      latest.status === "rejected"
+        ? "The customer rejected the quotation."
+        : "The customer has not approved the quotation yet.",
+    )
+  } else {
+    const items = (((latest.snapshot ?? {}) as { items?: SnapItem[] }).items ?? []).filter((i) => i.kind === "labor")
+    if (items.length) {
+      const { data: decisions } = await db
+        .from("approval_item_decisions")
+        .select("item_key, decision")
+        .eq("approval_request_id", latest.id)
+      const rejected = new Set((decisions ?? []).filter((d) => d.decision === "rejected").map((d) => d.item_key))
+      if (items.every((i) => i.key && rejected.has(i.key))) {
+        blockers.push("No labour on the quotation was approved by the customer.")
+      }
+    } else {
+      blockers.push("The approved quotation has no labour line.")
+    }
+  }
+
+  const taskList = tasks ?? []
+  if (!taskList.length) {
+    blockers.push("No technician tasks are recorded for this job.")
+  } else {
+    const open = taskList.filter((t) => t.status !== "qc_approved")
+    if (open.length) {
+      const names = open.slice(0, 3).map((t) => t.title || "Task").join(", ")
+      const more = open.length > 3 ? ` and ${open.length - 3} more` : ""
+      blockers.push(`${open.length} technician task(s) are not finished and QC approved: ${names}${more}.`)
+    }
+  }
+
+  const pending = (parts ?? []).filter((p) => p.status !== "received")
+  if (pending.length) {
+    const names = pending.slice(0, 3).map((p) => p.part_name || "Part").join(", ")
+    const more = pending.length > 3 ? ` and ${pending.length - 3} more` : ""
+    blockers.push(`${pending.length} part(s) are not received yet: ${names}${more}.`)
+  }
+
+  return blockers
+}

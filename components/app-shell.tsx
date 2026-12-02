@@ -130,6 +130,7 @@ const NAV_GROUPS = [
       { href: "/reports/advisor-performance", label: "Advisor Performance", icon: Trophy, anyOf: ["payroll.manage"] },
       { href: "/my-performance", label: "My Performance", icon: Target, anyOf: ["quotations.edit"] },
       { href: "/reports/addon-sales", label: "Add-on Commission", icon: Trophy, anyOf: ["reports.financial", "payroll.manage"] },
+      { href: "/reports/upsell-profit", label: "Upsell Profit", icon: BarChart3, anyOf: ["reports.financial"] },
       { href: "/my-addon-sales", label: "My Add-on Sales", icon: Target, anyOf: ["quotations.edit"] },
       { href: "/reports/workflow-review", label: "Workflow Review", icon: ListChecks, anyOf: ["reports.view"] },
     ],

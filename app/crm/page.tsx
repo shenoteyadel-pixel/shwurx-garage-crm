@@ -12,8 +12,59 @@ import { Car, Clock, CheckCircle2, PackageSearch, DollarSign, Wrench, ClipboardC
 import { currentQuarter } from "@/lib/vat-report"
 import { Button } from "@/components/ui"
 import type { JobCardData } from "@/components/job-card"
+import { RevenueRangeFilter, type RevenuePreset } from "@/components/revenue-range-filter"
 
-export default async function DashboardPage() {
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+
+function isoDay(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+}
+
+function resolveRevenueRange(sp: { rev?: string; from?: string; to?: string }): {
+  preset: RevenuePreset
+  from: string | null
+  to: string | null
+} {
+  const today = new Date()
+  switch (sp.rev) {
+    case "month":
+      return { preset: "month", from: isoDay(new Date(today.getFullYear(), today.getMonth(), 1)), to: isoDay(today) }
+    case "30d": {
+      const start = new Date(today)
+      start.setDate(start.getDate() - 29)
+      return { preset: "30d", from: isoDay(start), to: isoDay(today) }
+    }
+    case "quarter": {
+      const q = currentQuarter()
+      return { preset: "quarter", from: q.from, to: q.to }
+    }
+    case "year":
+      return { preset: "year", from: `${today.getFullYear()}-01-01`, to: isoDay(today) }
+    case "custom": {
+      const from = sp.from && ISO_DATE.test(sp.from) ? sp.from : null
+      const to = sp.to && ISO_DATE.test(sp.to) ? sp.to : null
+      if (!from || !to) return { preset: "all", from: null, to: null }
+      return from <= to ? { preset: "custom", from, to } : { preset: "custom", from: to, to: from }
+    }
+    default:
+      return { preset: "all", from: null, to: null }
+  }
+}
+
+function formatDay(iso: string) {
+  return new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  })
+}
+
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ rev?: string; from?: string; to?: string }>
+}) {
+  const range = resolveRevenueRange(await searchParams)
   // getShellUser redirects unauthenticated users to login and customers to /portal.
   const shellUser = await getShellUser()
   const ctx = (await getSessionContext())!
@@ -105,12 +156,18 @@ export default async function DashboardPage() {
   let revenueSince: string | null = null
   for (const [jobId, q] of latestQuoteByJob) {
     if (!approvedJobIds.has(jobId)) continue
+    const day = q.createdAt.slice(0, 10)
+    if (range.from && day < range.from) continue
+    if (range.to && day > range.to) continue
     revenue += q.total
     if (!revenueSince || q.createdAt < revenueSince) revenueSince = q.createdAt
   }
-  const revenueHint = revenueSince
-    ? `All time, since ${new Date(revenueSince).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`
-    : "All time"
+  const revenueHint =
+    range.from && range.to
+      ? `${formatDay(range.from)} to ${formatDay(range.to)}`
+      : revenueSince
+        ? `All time, since ${formatDay(revenueSince)}`
+        : "All time"
 
   // Total purchased (confirmed supplier invoices + purchase orders) and this quarter's net VAT.
   let totalPurchased = 0
@@ -243,6 +300,10 @@ export default async function DashboardPage() {
             </Link>
           </div>
         </section>
+      )}
+
+      {canSeeMoney && (
+        <RevenueRangeFilter active={range.preset} from={range.from ?? undefined} to={range.to ?? undefined} />
       )}
 
       {/* Stats */}

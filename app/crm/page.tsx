@@ -65,6 +65,13 @@ export default async function DashboardPage({
   searchParams: Promise<{ rev?: string; from?: string; to?: string }>
 }) {
   const range = resolveRevenueRange(await searchParams)
+  const inRange = (date: string | null | undefined) => {
+    if (!range.from || !range.to) return true
+    if (!date) return false
+    const day = date.slice(0, 10)
+    return day >= range.from && day <= range.to
+  }
+  const rangeLabel = range.from && range.to ? `${formatDay(range.from)} to ${formatDay(range.to)}` : "All time"
   // getShellUser redirects unauthenticated users to login and customers to /portal.
   const shellUser = await getShellUser()
   const ctx = (await getSessionContext())!
@@ -140,8 +147,10 @@ export default async function DashboardPage({
   ).length
   const pendingParts = (parts ?? []).filter((p) => p.status === "required" || p.status === "backordered").length
   const readyVehicles = jobs.filter((j) => j.stage === "ready_for_delivery").length
-  const delivered = jobs.filter((j) => j.stage === "delivered")
+  // Delivered jobs stop changing, so updated_at is the delivery date.
+  const delivered = jobs.filter((j) => j.stage === "delivered" && inRange(j.updated_at))
   const jobsCompleted = delivered.length
+  const jobCardsInRange = jobs.filter((j) => inRange(j.created_at)).length
 
   // revenue = sum of quotation totals for approved/delivered jobs
   const approvedJobIds = new Set(
@@ -197,7 +206,7 @@ export default async function DashboardPage({
     let inputVatQuarter = 0
     for (const p of purchaseRows) {
       const total = Number(p.total) || 0
-      totalPurchased += total
+      if (inRange(p.date)) totalPurchased += total
       if (p.date && p.date >= monthStart) purchasedThisMonth += total
       if (p.date && p.date >= quarter.from && p.date <= quarter.to) inputVatQuarter += Number(p.vat) || 0
     }
@@ -253,6 +262,8 @@ export default async function DashboardPage({
         )}
       </div>
 
+      <RevenueRangeFilter active={range.preset} from={range.from ?? undefined} to={range.to ?? undefined} />
+
       {canSeeMoney && (
         <section
           aria-labelledby="finance-heading"
@@ -286,7 +297,7 @@ export default async function DashboardPage({
                 label="Total Purchased"
                 value={formatCurrency(totalPurchased)}
                 icon={ShoppingCart}
-                hint="All confirmed purchase invoices"
+                hint={`Confirmed purchases, ${rangeLabel}`}
               />
             </Link>
             <StatCard label="Purchased This Month" value={formatCurrency(purchasedThisMonth)} icon={ShoppingCart} />
@@ -300,10 +311,6 @@ export default async function DashboardPage({
             </Link>
           </div>
         </section>
-      )}
-
-      {canSeeMoney && (
-        <RevenueRangeFilter active={range.preset} from={range.from ?? undefined} to={range.to ?? undefined} />
       )}
 
       {/* Stats */}
@@ -342,9 +349,21 @@ export default async function DashboardPage({
             bg="bg-emerald-500/10"
           />
         )}
-        <StatCard label="Jobs Completed" value={jobsCompleted} icon={ClipboardCheck} />
-        <StatCard label="Avg Repair Time" value={avgRepairLabel} icon={Clock} accent="text-sky-400" bg="bg-sky-500/10" />
-        <StatCard label={canViewAll ? "Total Job Cards" : "My Job Cards"} value={jobs.length} icon={Wrench} />
+        <StatCard label="Jobs Completed" value={jobsCompleted} hint={rangeLabel} icon={ClipboardCheck} />
+        <StatCard
+          label="Avg Repair Time"
+          value={avgRepairLabel}
+          hint={rangeLabel}
+          icon={Clock}
+          accent="text-sky-400"
+          bg="bg-sky-500/10"
+        />
+        <StatCard
+          label={canViewAll ? "Total Job Cards" : "My Job Cards"}
+          value={jobCardsInRange}
+          hint={`Opened, ${rangeLabel}`}
+          icon={Wrench}
+        />
       </div>
 
       {/* Charts — workshop-wide insight only */}

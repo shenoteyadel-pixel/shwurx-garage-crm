@@ -22,11 +22,11 @@ export function RevenueRangeFilter({
   return (
     <div
       role="group"
-      aria-label="Revenue period"
+      aria-label="Dashboard period"
       className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-3"
     >
-      <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Revenue period</span>
-      <nav aria-label="Revenue presets" className="flex flex-wrap gap-1">
+      <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Period</span>
+      <nav aria-label="Period presets" className="flex flex-wrap gap-1">
         {REVENUE_PRESETS.map((p) => {
           const isActive = active === p.key
           return (

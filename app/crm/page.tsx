@@ -42,7 +42,10 @@ export default async function DashboardPage() {
     .select("status, jobs!inner(stage)")
     .is("deleted_at", null)
     .neq("jobs.stage", "delivered")
-  const { data: quotes } = await supabase.from("quotations").select("total, job_id, created_at")
+  const { data: quotes } = await supabase
+    .from("quotations")
+    .select("total, job_id, created_at")
+    .order("created_at", { ascending: true })
 
   // Latest invoice per job drives the payment badge on the board.
   const payByJob = new Map<string, { total: number; paid: number }>()
@@ -93,14 +96,21 @@ export default async function DashboardPage() {
   const approvedJobIds = new Set(
     jobs.filter((j) => j.approval_status === "approved" || j.stage === "delivered").map((j) => j.id),
   )
-  const latestQuoteByJob = new Map<string, number>()
+  // Quotes are sorted oldest first, so the last write per job is its latest quote.
+  const latestQuoteByJob = new Map<string, { total: number; createdAt: string }>()
   for (const q of quotes ?? []) {
-    latestQuoteByJob.set(q.job_id, Number(q.total)) // ordered? not necessarily; acceptable approximation
+    latestQuoteByJob.set(q.job_id, { total: Number(q.total), createdAt: q.created_at })
   }
   let revenue = 0
-  for (const [jobId, total] of latestQuoteByJob) {
-    if (approvedJobIds.has(jobId)) revenue += total
+  let revenueSince: string | null = null
+  for (const [jobId, q] of latestQuoteByJob) {
+    if (!approvedJobIds.has(jobId)) continue
+    revenue += q.total
+    if (!revenueSince || q.createdAt < revenueSince) revenueSince = q.createdAt
   }
+  const revenueHint = revenueSince
+    ? `All time, since ${new Date(revenueSince).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`
+    : "All time"
 
   // Total purchased (confirmed supplier invoices + purchase orders) and this quarter's net VAT.
   let totalPurchased = 0
@@ -265,6 +275,7 @@ export default async function DashboardPage() {
           <StatCard
             label="Revenue (approved)"
             value={formatCurrency(revenue)}
+            hint={revenueHint}
             icon={DollarSign}
             accent="text-emerald-400"
             bg="bg-emerald-500/10"

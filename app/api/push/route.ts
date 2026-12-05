@@ -2,6 +2,24 @@ import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { getVapidKeys, sendPushToUsers } from "@/lib/push"
 
+const PUSH_HOSTS = [
+  "fcm.googleapis.com",
+  "updates.push.services.mozilla.com",
+  "web.push.apple.com",
+  ".notify.windows.com",
+  ".push.apple.com",
+]
+
+function isKnownPushService(endpoint: string): boolean {
+  try {
+    const url = new URL(endpoint)
+    if (url.protocol !== "https:") return false
+    return PUSH_HOSTS.some((h) => (h.startsWith(".") ? url.hostname.endsWith(h) : url.hostname === h))
+  } catch {
+    return false
+  }
+}
+
 export async function GET() {
   const supabase = await createClient()
   const {
@@ -25,7 +43,7 @@ export async function POST(req: Request) {
   const auth = body?.keys?.auth
   if (
     typeof endpoint !== "string" ||
-    !endpoint.startsWith("https://") ||
+    !isKnownPushService(endpoint) ||
     typeof p256dh !== "string" ||
     typeof auth !== "string"
   ) {

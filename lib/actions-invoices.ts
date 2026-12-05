@@ -435,6 +435,9 @@ async function runExtractAndCreateInvoice(input: UploadedInvoiceInput): Promise<
   // as an opaque "React error #441".
   const blobPathname = input?.pathname
   if (!blobPathname) return { ok: false, error: "No file provided" }
+  if (!/^supplier-invoices\/[0-9a-f-]{36}\.[a-z0-9]{1,5}$/i.test(blobPathname)) {
+    return { ok: false, error: "Invalid upload" }
+  }
 
   // Read the uploaded file back for OCR.
   let bytes: Uint8Array
@@ -1029,10 +1032,16 @@ async function applyDraft(
   const discount = n(payload.discountAmount)
   const total = subtotal - discount + vat
 
+  const { data: current } = await supabase
+    .from("supplier_invoices")
+    .select("doc_type, status")
+    .eq("id", payload.id)
+    .single()
+  if (!current) throw new Error("Invoice not found.")
+  if (current.status !== "draft") throw new Error("Only draft invoices can be edited.")
   let docType = payload.docType
   if (!docType) {
-    const { data: current } = await supabase.from("supplier_invoices").select("doc_type").eq("id", payload.id).single()
-    docType = current?.doc_type === "quote" ? "quote" : "invoice"
+    docType = current.doc_type === "quote" ? "quote" : "invoice"
   }
   if (docType !== "quote" && !payload.invoiceNumber?.trim()) throw new Error(MISSING_INVOICE_NUMBER)
 
@@ -1873,46 +1882,26 @@ export async function recordSupplierInvoicePayment(id: string, formData: FormDat
     )
   }
 
-  const { data: invoice } = await supabase.from("supplier_invoices").select("total, status").eq("id", id).single()
+  const { data: invoice } = await supabase.from("supplier_invoices").select("status").eq("id", id).single()
   if (!invoice || invoice.status !== "confirmed") throw new Error("Invoice is not confirmed")
 
-  // Payment rows are read with the service client: the parts role can record
-  // payments but has no payments.view, so a user-client read returns nothing,
-  // making every invoice recompute as "unpaid" after a payment.
+  // The RPC locks the invoice row, re-checks the balance, inserts the payment and
+  // updates the status in one transaction, so two payments can't overpay it.
+  // Service client: guard() already checked access, and the parts role can't
+  // read or insert payments under RLS.
   const db = createServiceClient()
-  const { data: existingPayments } = await db.from("payments").select("amount").eq("supplier_invoice_id", id)
-  const alreadyPaid = (existingPayments ?? []).reduce((t, p) => t + n(p.amount), 0)
-  const remaining = Math.max(0, n(invoice.total) - alreadyPaid)
-  if (remaining <= 0.01) throw new Error("This invoice is already fully paid.")
-  if (amount > remaining + 0.01) {
-    throw new Error(`Amount is more than the outstanding balance (AED ${remaining.toFixed(2)}).`)
-  }
-
-  // Insert with the service client: guard() already verified invoice access,
-  // and a user-client insert can be refused by RLS for the parts role.
-  const { error: insertError } = await db.from("payments").insert({
-    direction: "out",
-    supplier_invoice_id: id,
-    amount,
-    method,
-    receipt_path: receiptPath,
-    reference: s(formData.get("reference")),
-    paid_at: s(formData.get("paid_at")) || new Date().toISOString().slice(0, 10),
-    note: s(formData.get("note")),
-    created_by: userId,
+  const { data: result, error: rpcError } = await db.rpc("record_supplier_invoice_payment", {
+    p_invoice_id: id,
+    p_amount: amount,
+    p_method: method,
+    p_receipt_path: receiptPath,
+    p_reference: s(formData.get("reference")),
+    p_paid_at: s(formData.get("paid_at")) || new Date().toISOString().slice(0, 10),
+    p_note: s(formData.get("note")),
+    p_created_by: userId,
   })
-  if (insertError) throw new Error(insertError.message)
-
-  const { data: paidRows } = await db.from("payments").select("amount").eq("supplier_invoice_id", id)
-  const paid = (paidRows ?? []).reduce((t, p) => t + n(p.amount), 0)
-  const total = n(invoice.total)
-  const status = paid <= 0 ? "unpaid" : paid + 0.01 >= total ? "paid" : "partial"
-
-  const { error: statusErr } = await db
-    .from("supplier_invoices")
-    .update({ amount_paid: paid, payment_status: status, updated_at: new Date().toISOString() })
-    .eq("id", id)
-  if (statusErr) throw new Error(`Payment saved but the invoice status could not be updated: ${statusErr.message}`)
+  if (rpcError) throw new Error(rpcError.message)
+  const status = (result as { status?: string } | null)?.status ?? "partial"
   await notifyActivity({
     title: "Supplier invoice payment",
     body: `AED ${amount} (${status})`,

@@ -347,6 +347,17 @@ export async function receivePurchaseOrder(poId: string, formData: FormData) {
   const { supabase, user } = await guard("purchase_orders.manage")
   const supplierInvoiceNo = str(formData.get("supplier_invoice_no"))
 
+  // Claim the PO before posting stock so a double click or second tab can't add it twice.
+  const { data: claimed, error: claimError } = await supabase
+    .from("purchase_orders")
+    .update({ status: "received", supplier_invoice_no: supplierInvoiceNo, updated_at: new Date().toISOString() })
+    .eq("id", poId)
+    .neq("status", "received")
+    .select("id")
+    .maybeSingle()
+  if (claimError) throw new Error(claimError.message)
+  if (!claimed) throw new Error("This purchase order has already been received.")
+
   const { data: items } = await supabase
     .from("purchase_order_items")
     .select("id, item_id, description, quantity, unit_cost")
@@ -368,10 +379,6 @@ export async function receivePurchaseOrder(poId: string, formData: FormData) {
     await supabase.from("purchase_order_items").update({ received_qty: it.quantity }).eq("id", it.id)
   }
 
-  await supabase
-    .from("purchase_orders")
-    .update({ status: "received", supplier_invoice_no: supplierInvoiceNo, updated_at: new Date().toISOString() })
-    .eq("id", poId)
   await notifyActivity({
     title: "Goods received",
     body: supplierInvoiceNo ? `Supplier invoice ${supplierInvoiceNo}` : undefined,
@@ -410,11 +417,11 @@ export async function payPurchaseOrder(
     created_by: user.id,
   })
   if (insertError) return { ok: false, error: insertError.message }
-  const { data: po } = await supabase.from("purchase_orders").select("amount_paid").eq("id", poId).single()
-  await supabase
-    .from("purchase_orders")
-    .update({ amount_paid: (Number(po?.amount_paid) || 0) + amount })
-    .eq("id", poId)
+  // Recompute from the payment rows instead of adding to a stale total, so
+  // concurrent payments can't overwrite each other.
+  const { data: poPayments } = await supabase.from("payments").select("amount").eq("po_id", poId)
+  const paidTotal = (poPayments ?? []).reduce((t, p) => t + (Number(p.amount) || 0), 0)
+  await supabase.from("purchase_orders").update({ amount_paid: paidTotal }).eq("id", poId)
   await notifyActivity({ title: "Supplier payment recorded", body: `AED ${amount}`, link: `/purchasing/${poId}` })
   revalidatePath(`/purchasing/${poId}`)
   revalidatePath("/purchasing")
@@ -599,6 +606,9 @@ export async function createInvoice(payload: {
     })
     .select("id")
     .single()
+  if (error?.message?.includes("JOB_ALREADY_INVOICED")) {
+    return { error: "This job already has an invoice. Open that invoice instead, or cancel it first if you need to re-bill." }
+  }
   if (error || !inv) return { error: error?.message ?? "Could not create the invoice. Please try again." }
 
   if (lines.length) {

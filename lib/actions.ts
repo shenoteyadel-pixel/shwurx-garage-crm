@@ -1,4 +1,5 @@
 "use server"
+import { nextJobNumber } from "@/lib/job-number"
 
 import { logCurrent } from "@/lib/rbac/context"
 
@@ -114,12 +115,6 @@ async function guard(perm: Permission): Promise<{ supabase: Awaited<ReturnType<t
   return { supabase, ctx }
 }
 
-function genJobNumber() {
-  const d = new Date()
-  const y = String(d.getFullYear()).slice(2)
-  const rand = Math.floor(1000 + Math.random() * 9000)
-  return `SW-${y}${String(d.getMonth() + 1).padStart(2, "0")}-${rand}`
-}
 
 /* ---------------- Jobs ---------------- */
 export async function createJob(formData: FormData) {
@@ -134,7 +129,7 @@ export async function createJob(formData: FormData) {
   const color = String(formData.get("color") || "") || null
 
   const payload = {
-    job_number: genJobNumber(),
+    job_number: await nextJobNumber(),
     customer_name: String(formData.get("customer_name") || ""),
     customer_mobile: String(formData.get("customer_mobile") || ""),
     vehicle_make: make,
@@ -1348,7 +1343,7 @@ export async function returnPart(partId: string, jobId: string, formData: FormDa
     return { ok: false, error: `Quantity must be between 1 and ${maxQty}.` }
   }
 
-  const { error } = await supabase
+  const { data: claimed, error } = await supabase
     .from("parts_requests")
     .update({
       returned_at: new Date().toISOString(),
@@ -1359,7 +1354,11 @@ export async function returnPart(partId: string, jobId: string, formData: FormDa
       updated_at: new Date().toISOString(),
     })
     .eq("id", partId)
+    .is("returned_at", null)
+    .select("id")
+    .maybeSingle()
   if (error) return { ok: false, error: error.message }
+  if (!claimed) return { ok: false, error: "This part is already returned." }
 
   if (returnTo === "stock") {
     const { data: line } = await supabase

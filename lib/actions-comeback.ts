@@ -1,4 +1,5 @@
 "use server"
+import { nextJobNumber } from "@/lib/job-number"
 
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
@@ -8,12 +9,6 @@ import { notifyUser } from "@/lib/actions-notifications"
 import { isComebackResponsibility, comebackResponsibilityLabel } from "@/lib/comeback"
 import type { Stage } from "@/lib/constants"
 
-function genJobNumber() {
-  const d = new Date()
-  const y = String(d.getFullYear()).slice(2)
-  const rand = Math.floor(1000 + Math.random() * 9000)
-  return `SW-${y}${String(d.getMonth() + 1).padStart(2, "0")}-${rand}`
-}
 
 /**
  * Opens a new job card for a car that came back with a problem from an earlier
@@ -42,7 +37,7 @@ export async function createComebackJob(originalJobId: string, formData: FormDat
   if (!original || original.deleted_at) throw new Error("The original job card was not found.")
 
   const payload = {
-    job_number: genJobNumber(),
+    job_number: await nextJobNumber(),
     customer_name: original.customer_name,
     customer_mobile: original.customer_mobile,
     customer_id: original.customer_id,

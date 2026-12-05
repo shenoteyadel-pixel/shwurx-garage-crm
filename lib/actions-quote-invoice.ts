@@ -17,7 +17,7 @@ export type FromQuoteResult =
  */
 export async function createInvoiceFromQuote(quoteId: string): Promise<FromQuoteResult> {
   try {
-    const ctx = await requireAnyPermission(["purchase_orders.manage", "parts.view"])
+    const ctx = await requireAnyPermission(["purchase_orders.manage"])
     const supabase = await createClient()
     const db = createServiceClient()
 
@@ -86,6 +86,16 @@ export async function createInvoiceFromQuote(quoteId: string): Promise<FromQuote
       })
       .select("id")
       .single()
+    if (error?.code === "23505") {
+      const { data: winner } = await supabase
+        .from("supplier_invoices")
+        .select("id")
+        .eq("source_quote_id", quoteId)
+        .is("deleted_at", null)
+        .limit(1)
+        .maybeSingle()
+      if (winner?.id) return { ok: true, id: winner.id as string, copied: 0, skipped: [], existing: true }
+    }
     if (error) return { ok: false, error: error.message }
 
     const { error: itemErr } = await supabase.from("supplier_invoice_items").insert(

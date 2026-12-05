@@ -8,6 +8,7 @@ import { appBaseUrl } from "@/lib/account-links"
 import { sendEmail, invoiceLinkEmail } from "@/lib/email"
 import { waMeLink } from "@/lib/whatsapp"
 import { notifyActivity } from "@/lib/activity"
+import { requirePermission } from "@/lib/rbac/context"
 
 function money(n: number) {
   return `AED ${Number(n).toLocaleString("en-AE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -18,6 +19,7 @@ function money(n: number) {
  * pay link to the customer. Returns a wa.me URL the browser opens.
  */
 export async function whatsappInvoiceLink(invoiceId: string): Promise<{ ok: boolean; url?: string; error?: string }> {
+  await requirePermission("invoices.view")
   const supabase = await createClient()
   const { data: inv } = await supabase
     .from("invoices")
@@ -39,6 +41,7 @@ export async function whatsappInvoiceLink(invoiceId: string): Promise<{ ok: bool
 
 /** Email the invoice pay link to the customer via Resend. */
 export async function emailInvoiceLink(invoiceId: string): Promise<{ ok: boolean; error?: string }> {
+  await requirePermission("invoices.view")
   const supabase = await createClient()
   const { data: inv } = await supabase
     .from("invoices")
@@ -241,7 +244,9 @@ export async function confirmInvoiceCheckout(token: string, sessionId: string): 
   if (existing) return { paid: true }
 
   const amount = (session.amount_total ?? 0) / 100
-  await svc.from("payments").insert({
+  // payments_stripe_session_uniq rejects a second insert for the same session
+  // (refresh, replay, or the webhook racing this call).
+  const { error: insertError } = await svc.from("payments").insert({
     direction: "in",
     invoice_id: inv.id,
     amount,
@@ -249,6 +254,10 @@ export async function confirmInvoiceCheckout(token: string, sessionId: string): 
     reference: session.id,
     note: "Stripe online payment",
   })
+  if (insertError) {
+    if (insertError.code === "23505") return { paid: true }
+    throw new Error("Could not record the payment. Please refresh to try again.")
+  }
 
   const paid = (Number(inv.amount_paid) || 0) + amount
   const total = Number(inv.total) || 0

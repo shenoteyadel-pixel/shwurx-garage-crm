@@ -90,10 +90,11 @@ export async function saveSubscription(id: string | null, fd: FormData): Promise
   if (!UUID.test(id)) return { ok: false, error: "Invalid subscription." }
   const { data: before } = await svc.from("subscriptions").select("*").eq("id", id).maybeSingle()
   if (!before) return { ok: false, error: "Subscription not found." }
-  const status = (SUBSCRIPTION_STATUSES as readonly string[]).includes(statusRaw) ? statusRaw : (before.status as SubscriptionStatus)
-  // Activating an imported record is a verification step and needs approval rights.
-  if (before.status === "pending_verification" && status === "active" && !ctxCan(ctx, "subscriptions.approve"))
-    return { ok: false, error: "Only an approver can mark an imported subscription as verified." }
+  const requested = (SUBSCRIPTION_STATUSES as readonly string[]).includes(statusRaw) ? statusRaw : (before.status as SubscriptionStatus)
+  // Status changes are an approval step; manage-only users keep the existing status.
+  const status = ctxCan(ctx, "subscriptions.approve") ? requested : (before.status as SubscriptionStatus)
+  if (status !== requested)
+    return { ok: false, error: "Only an approver can change a subscription's status." }
 
   const portalChanged = (before.billing_portal_url ?? null) !== row.billing_portal_url
   const update = {
@@ -268,7 +269,7 @@ export async function decideSubscriptionPayment(paymentId: string, decision: "co
   if (decision === "confirmed" && pay.recorded_by === ctx.userId && ctx.role !== "owner")
     return { ok: false, error: "Someone other than the person who recorded this payment must confirm it." }
 
-  const { error } = await svc
+  const { data: claimed, error } = await svc
     .from("subscription_payments")
     .update({
       status: decision,
@@ -280,7 +281,9 @@ export async function decideSubscriptionPayment(paymentId: string, decision: "co
     })
     .eq("id", paymentId)
     .eq("status", "pending_confirmation")
+    .select("id")
   if (error) return { ok: false, error: error.message }
+  if (!claimed?.length) return { ok: false, error: "This payment was already decided." }
 
   let nextDue: string | null = null
   if (decision === "confirmed") {

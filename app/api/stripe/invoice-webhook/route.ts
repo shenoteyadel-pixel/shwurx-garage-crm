@@ -36,30 +36,29 @@ export async function POST(req: Request) {
         .maybeSingle()
 
       if (inv && inv.status !== "paid") {
-        const { data: existing } = await svc
-          .from("payments")
-          .select("id")
-          .eq("invoice_id", inv.id)
-          .eq("reference", session.id)
-          .maybeSingle()
-
-        if (!existing) {
-          const amount = (session.amount_total ?? 0) / 100
-          await svc.from("payments").insert({
-            direction: "in",
-            invoice_id: inv.id,
-            amount,
-            method: "card",
-            reference: session.id,
-            note: "Stripe online payment",
-          })
+        const amount = (session.amount_total ?? 0) / 100
+        // payments_stripe_session_uniq makes this insert the idempotency gate:
+        // a replayed or concurrent event for the same session hits 23505.
+        const { error: insertError } = await svc.from("payments").insert({
+          direction: "in",
+          invoice_id: inv.id,
+          amount,
+          method: "card",
+          reference: session.id,
+          note: "Stripe online payment",
+        })
+        if (insertError && insertError.code !== "23505") {
+          return NextResponse.json({ error: "failed to record payment" }, { status: 500 })
+        }
+        if (!insertError) {
           const paid = (Number(inv.amount_paid) || 0) + amount
           const total = Number(inv.total) || 0
           const status = paid >= total - 0.01 ? "paid" : paid > 0 ? "partial" : "unpaid"
-          await svc
+          const { error: updateError } = await svc
             .from("invoices")
             .update({ amount_paid: paid, status, stripe_session_id: session.id, updated_at: new Date().toISOString() })
             .eq("id", inv.id)
+          if (updateError) return NextResponse.json({ error: "failed to update invoice" }, { status: 500 })
         }
       }
     }

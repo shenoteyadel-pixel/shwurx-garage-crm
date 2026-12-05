@@ -1,7 +1,7 @@
 import { NextResponse, after } from "next/server"
 import { createPublicClient } from "@/lib/supabase/public"
 import { createServiceClient } from "@/lib/supabase/server"
-import { notifyApprovalDecision, notifyManagementAllLinesDecided } from "@/lib/actions-approvals"
+import { notifyApprovalDecision, notifyManagementAllLinesDecided } from "@/lib/approval-notify"
 
 /**
  * Public, anon submit endpoint for the per-item approval flow.
@@ -81,7 +81,10 @@ export async function POST(request: Request) {
       p_user_agent: ua,
     })
 
-    if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 400 })
+    if (error) {
+      console.error("[approvals/submit] RPC failed:", error.message)
+      return NextResponse.json({ ok: false, error: "Could not save your decision. Please try again." }, { status: 400 })
+    }
     if (!data?.ok) return NextResponse.json(data, { status: 400 })
 
     let followUpToken: string | null = null

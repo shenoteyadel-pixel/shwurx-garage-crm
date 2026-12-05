@@ -1,6 +1,9 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client"
 import { createClient } from "@/lib/supabase/server"
+import { getSessionContext } from "@/lib/rbac/context"
+
+const ALLOWED_UPLOAD_PATH = /^(supplier-invoices|payment-receipts)\/[0-9a-f-]{36}\.[a-z0-9]{1,5}$/i
 
 // Issues a short-lived client token so the browser can upload a supplier
 // invoice (photo / PDF) DIRECTLY to Vercel Blob. This is required because
@@ -14,6 +17,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     data: { user },
   } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  const ctx = await getSessionContext()
+  if (!ctx?.isStaff) return NextResponse.json({ error: "Forbidden" }, { status: 403 })
 
   const body = (await request.json()) as HandleUploadBody
 
@@ -21,7 +26,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const jsonResponse = await handleUpload({
       body,
       request,
-      onBeforeGenerateToken: async () => ({
+      onBeforeGenerateToken: async (pathname) => {
+        if (!ALLOWED_UPLOAD_PATH.test(pathname)) throw new Error("Invalid upload path")
+        return {
         allowedContentTypes: [
           "image/jpeg",
           "image/png",
@@ -32,7 +39,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         ],
         maximumSizeInBytes: 20 * 1024 * 1024,
         addRandomSuffix: false,
-      }),
+        }
+      },
       // Not used: the browser hands the pathname straight to the server action,
       // so we don't rely on Blob's completion webhook (which can't reach localhost).
       onUploadCompleted: async () => {},

@@ -62,6 +62,20 @@ export type DuplicateMatch = {
   match_on: string
 }
 
+/** Only an Owner may act on an Owner account (links, role, status, profile). */
+async function assertCanManageUser(ctx: { role: string; userId: string }, userId: string): Promise<string | null> {
+  const svc = createServiceClient()
+  const { data } = await svc.from("profiles").select("role").eq("id", userId).maybeSingle()
+  if (!data) return "User not found."
+  if (data.role === "owner" && ctx.role !== "owner") return "Only the Owner can manage an Owner account."
+  return null
+}
+
+/** Strip characters that would break out of a PostgREST .or() filter value. */
+function filterSafe(value: string): string {
+  return value.replace(/[,()*%\\"]/g, "").slice(0, 120)
+}
+
 /**
  * Look for existing staff that would clash with a new invite, so the admin
  * can be warned BEFORE creating a duplicate. Matches on email, mobile, or
@@ -73,9 +87,9 @@ export async function searchExistingUsers(input: {
   employeeId?: string
 }): Promise<DuplicateMatch[]> {
   await requirePermission("users.manage")
-  const email = str(input.email ?? "").toLowerCase()
-  const mobile = str(input.mobile ?? "")
-  const employeeId = str(input.employeeId ?? "").toLowerCase()
+  const email = filterSafe(str(input.email ?? "").toLowerCase())
+  const mobile = filterSafe(str(input.mobile ?? ""))
+  const employeeId = filterSafe(str(input.employeeId ?? "").toLowerCase())
   if (!email && !mobile && !employeeId) return []
 
   const svc = createServiceClient()
@@ -250,6 +264,8 @@ async function inviteStaffUserInner(formData: FormData): Promise<CredentialLinkR
 export async function resendStaffInvite(userId: string): Promise<CredentialLinkResult> {
   try {
     const ctx = await requirePermission("users.manage")
+    const denied = await assertCanManageUser(ctx, userId)
+    if (denied) return credFail(denied)
     const svc = createServiceClient()
     const { data: profile, error } = await svc
       .from("profiles")
@@ -300,6 +316,8 @@ export async function resendStaffInvite(userId: string): Promise<CredentialLinkR
 export async function sendPasswordReset(userId: string): Promise<CredentialLinkResult> {
   try {
     const ctx = await requirePermission("users.manage")
+    const denied = await assertCanManageUser(ctx, userId)
+    if (denied) return credFail(denied)
     const svc = createServiceClient()
     const { data: profile, error } = await svc
       .from("profiles")
@@ -371,6 +389,8 @@ export async function forceLogoutUser(userId: string): Promise<ActionResult> {
   try {
     const ctx = await requirePermission("users.manage")
     if (userId === ctx.userId) return { ok: false, error: "You cannot force-logout your own session here." }
+    const denied = await assertCanManageUser(ctx, userId)
+    if (denied) return { ok: false, error: denied }
     const svc = createServiceClient()
     await signOutUserEverywhere(userId).catch(() => {})
     await svc.from("profiles").update({ session_revoked_at: new Date().toISOString() }).eq("id", userId)
@@ -387,6 +407,10 @@ export async function updateUserRole(userId: string, role: Role): Promise<Action
   try {
     const ctx = await requirePermission("users.manage")
     if (!ROLE_MAP[role]) return { ok: false, error: "Invalid role." }
+    if (userId === ctx.userId) return { ok: false, error: "You cannot change your own role." }
+    if (role === "owner" && ctx.role !== "owner") return { ok: false, error: "Only the Owner can grant the Owner role." }
+    const denied = await assertCanManageUser(ctx, userId)
+    if (denied) return { ok: false, error: denied }
     const svc = createServiceClient()
     const { error } = await svc.from("profiles").update({ role }).eq("id", userId)
     if (error) return { ok: false, error: error.message }
@@ -404,6 +428,8 @@ export async function setUserActive(userId: string, active: boolean): Promise<Ac
     const ctx = await requirePermission("users.manage")
     // Guard: never let an admin lock themselves out.
     if (userId === ctx.userId && !active) return { ok: false, error: "You cannot deactivate your own account." }
+    const denied = await assertCanManageUser(ctx, userId)
+    if (denied) return { ok: false, error: denied }
     const svc = createServiceClient()
     const { error } = await svc.from("profiles").update({ is_active: active }).eq("id", userId)
     if (error) return { ok: false, error: error.message }
@@ -454,6 +480,8 @@ export async function setPermissionOverride(
 export async function updateStaffProfile(userId: string, formData: FormData): Promise<ActionResult> {
   try {
     const ctx = await requirePermission("users.manage")
+    const denied = await assertCanManageUser(ctx, userId)
+    if (denied) return { ok: false, error: denied }
     const svc = createServiceClient()
 
     const patch: Record<string, unknown> = {}
@@ -617,6 +645,8 @@ export type LoginLinkResult =
 export async function getLoginLink(userId: string, kind: "set" | "reset" = "set"): Promise<LoginLinkResult> {
   try {
     const ctx = await requirePermission("users.manage")
+    const denied = await assertCanManageUser(ctx, userId)
+    if (denied) return { ok: false, error: denied }
     const svc = createServiceClient()
     const { data: profile, error } = await svc
       .from("profiles")

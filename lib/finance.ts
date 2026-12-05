@@ -109,10 +109,32 @@ export type LedgerRow = {
   moneyOut: number
 }
 
+export type PartsProfitRow = {
+  invoices: string
+  date: string
+  customer: string
+  plate: string
+  revenue: number
+  cost: number
+  profit: number
+  costSource: "supplier" | "request" | "none"
+}
+
+export type PartsProfit = {
+  revenue: number
+  cost: number
+  profit: number
+  margin: number
+  missingCostJobs: number
+  missingCostRevenue: number
+  rows: PartsProfitRow[]
+}
+
 export type FinanceReport = {
   from: string
   to: string
   generatedAt: string
+  partsProfit: PartsProfit
   pnl: {
     partsRevenue: number
     labourRevenue: number
@@ -175,6 +197,77 @@ function describeDetail(detail: unknown) {
   }
 }
 
+const chunk = <T,>(arr: T[], size = 200) => {
+  const out: T[][] = []
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size))
+  return out
+}
+
+/**
+ * Parts profit per job invoiced in the period. Cost per job is the larger of
+ * what was paid on supplier invoices and the cost entered on parts requests:
+ * supplier invoices often cover only some of a job's parts, so taking the
+ * larger figure avoids overstating profit.
+ */
+async function loadPartsProfit(supabase: SupabaseClient, invData: any[]): Promise<PartsProfit> {
+  type Group = { invoices: string[]; date: string; customer: string; plate: string; revenue: number }
+  const groups = new Map<string, Group>()
+  for (const i of invData) {
+    const revenue = n(i.parts_total)
+    if (revenue <= 0) continue
+    const key: string = i.job_id ?? `inv:${i.invoice_number}`
+    const g: Group = groups.get(key) ?? { invoices: [], date: day(i.issue_date), customer: i.customer_name ?? "", plate: i.plate ?? "", revenue: 0 }
+    g.invoices.push(i.invoice_number)
+    g.revenue += revenue
+    groups.set(key, g)
+  }
+
+  const jobIds = [...groups.keys()].filter((k) => !k.startsWith("inv:"))
+  const supplierCost = new Map<string, number>()
+  const requestCost = new Map<string, number>()
+  const add = (map: Map<string, number>, k: string, v: number) => map.set(k, (map.get(k) ?? 0) + v)
+
+  await Promise.all(
+    chunk(jobIds).map(async (ids) => {
+      const [sup, req] = await Promise.all([
+        supabase
+          .from("supplier_invoice_items")
+          .select("job_id, line_total, quantity, unit_cost, supplier_invoices!inner(status, deleted_at)")
+          .in("job_id", ids)
+          .eq("supplier_invoices.status", "confirmed")
+          .is("supplier_invoices.deleted_at", null),
+        supabase.from("parts_requests").select("job_id, cost").in("job_id", ids).is("deleted_at", null).is("returned_at", null),
+      ])
+      for (const r of (sup.data as any[]) ?? []) add(supplierCost, r.job_id, n(r.line_total) || n(r.quantity) * n(r.unit_cost))
+      for (const r of (req.data as any[]) ?? []) add(requestCost, r.job_id, n(r.cost))
+    }),
+  )
+
+  const rows: PartsProfitRow[] = [...groups.entries()].map(([key, g]) => {
+    const s = supplierCost.get(key) ?? 0
+    const q = requestCost.get(key) ?? 0
+    const cost = r2(Math.max(s, q))
+    const costSource: PartsProfitRow["costSource"] = cost <= 0 ? "none" : s >= q ? "supplier" : "request"
+    const revenue = r2(g.revenue)
+    return { invoices: g.invoices.join(", "), date: g.date, customer: g.customer, plate: g.plate, revenue, cost, profit: r2(revenue - cost), costSource }
+  })
+  rows.sort((a, b) => a.profit - b.profit)
+
+  const revenue = r2(rows.reduce((s, r) => s + r.revenue, 0))
+  const cost = r2(rows.reduce((s, r) => s + r.cost, 0))
+  const profit = r2(revenue - cost)
+  const missing = rows.filter((r) => r.costSource === "none")
+  return {
+    revenue,
+    cost,
+    profit,
+    margin: revenue ? r2((profit / revenue) * 100) : 0,
+    missingCostJobs: missing.length,
+    missingCostRevenue: r2(missing.reduce((s, r) => s + r.revenue, 0)),
+    rows,
+  }
+}
+
 export async function loadFinanceReport(supabase: SupabaseClient, from: string, to: string): Promise<FinanceReport> {
   const toEnd = `${to}T23:59:59.999`
   const today = new Date()
@@ -197,7 +290,7 @@ export async function loadFinanceReport(supabase: SupabaseClient, from: string, 
   const [invRes, billRes, poRes, payRes, expRes, openInvRes, openBillRes, auditRes, vat] = await Promise.all([
     supabase
       .from("invoices")
-      .select("invoice_number, issue_date, customer_name, plate, parts_total, labour_total, discount, subtotal, vat_amount, total, amount_paid, status")
+      .select("invoice_number, job_id, issue_date, customer_name, plate, parts_total, labour_total, discount, subtotal, vat_amount, total, amount_paid, status")
       .neq("status", "cancelled")
       .gte("issue_date", from)
       .lte("issue_date", to)
@@ -457,10 +550,13 @@ export async function loadFinanceReport(supabase: SupabaseClient, from: string, 
     detail: describeDetail(a.detail),
   }))
 
+  const partsProfit = await loadPartsProfit(supabase, invData)
+
   return {
     from,
     to,
     generatedAt: new Date().toISOString(),
+    partsProfit,
     pnl: {
       partsRevenue: sum(invData, (i: any) => n(i.parts_total)),
       labourRevenue: sum(invData, (i: any) => n(i.labour_total)),

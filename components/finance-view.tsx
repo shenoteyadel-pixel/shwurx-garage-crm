@@ -204,6 +204,8 @@ export function FinanceView({ report, company }: { report: FinanceReport; compan
         </div>
       </div>
 
+      <PartsProfitCard data={report.partsProfit} />
+
       <div className="grid gap-4 lg:grid-cols-2">
         <Aging title="Customers owe you" data={report.receivables} party="Customer" />
         <Aging title="You owe suppliers" data={report.payables} party="Supplier" />
@@ -298,6 +300,100 @@ function Line({ label, value, strong, highlight }: { label: string; value: numbe
     >
       <dt>{label}</dt>
       <dd className="tabular-nums">{value < 0 ? `(${money(Math.abs(value))})` : money(value)}</dd>
+    </div>
+  )
+}
+
+const COST_SOURCE_LABEL: Record<FinanceReport["partsProfit"]["rows"][number]["costSource"], string> = {
+  supplier: "Supplier invoice",
+  request: "Parts request",
+  none: "No cost recorded",
+}
+
+function PartsProfitCard({ data }: { data: FinanceReport["partsProfit"] }) {
+  return (
+    <Card className="flex flex-col gap-4 p-5">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-base font-semibold">Parts profit</h2>
+        <p className="text-sm text-muted-foreground text-pretty">
+          Parts sold on invoices in this period, minus what those parts cost you. Cost comes from supplier invoices or the cost
+          entered on parts requests, whichever is higher.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Parts sold" value={money(data.revenue)} />
+        <Stat label="Parts cost" value={money(data.cost)} />
+        <Stat label="Parts profit" value={money(data.profit)} tone={data.profit >= 0 ? "good" : "bad"} />
+        <Stat label="Margin" value={`${data.margin.toFixed(1)}%`} tone={data.margin >= 0 ? "good" : "bad"} />
+      </div>
+
+      {data.missingCostJobs > 0 && (
+        <p role="note" className="rounded-md bg-muted px-3 py-2 text-sm">
+          {data.missingCostJobs} job{data.missingCostJobs === 1 ? "" : "s"} ({money(data.missingCostRevenue)} of parts) have no cost
+          recorded, so their profit shows as 100%. Add the supplier invoice or the parts cost on those jobs to get the real number.
+        </p>
+      )}
+
+      <div className="max-h-96 overflow-auto">
+        <table className="w-full min-w-[680px] text-sm">
+          <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
+            <tr>
+              <th className="py-2 font-medium">Invoice</th>
+              <th className="py-2 font-medium">Customer</th>
+              <th className="py-2 text-right font-medium">Sold</th>
+              <th className="py-2 text-right font-medium">Cost</th>
+              <th className="py-2 text-right font-medium">Profit</th>
+              <th className="py-2 pl-3 font-medium">Cost from</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.rows.length === 0 && (
+              <tr>
+                <td colSpan={6} className="py-4 text-muted-foreground">
+                  No parts sold in this period.
+                </td>
+              </tr>
+            )}
+            {data.rows.map((r) => (
+              <tr key={`${r.invoices}-${r.date}`} className="border-t border-border">
+                <td className="py-2">
+                  <span className="flex flex-col">
+                    <span className="font-medium">{r.invoices}</span>
+                    <span className="text-xs tabular-nums text-muted-foreground">{r.date}</span>
+                  </span>
+                </td>
+                <td className="py-2">
+                  <span className="flex flex-col">
+                    <span className="truncate">{r.customer || "-"}</span>
+                    <span className="text-xs text-muted-foreground">{r.plate}</span>
+                  </span>
+                </td>
+                <td className="py-2 text-right tabular-nums">{money(r.revenue)}</td>
+                <td className="py-2 text-right tabular-nums">{r.cost ? money(r.cost) : "-"}</td>
+                <td className={cn("py-2 text-right font-medium tabular-nums", r.profit < 0 && "text-destructive")}>
+                  {r.profit < 0 ? `(${money(Math.abs(r.profit))})` : money(r.profit)}
+                </td>
+                <td className={cn("py-2 pl-3 text-xs", r.costSource === "none" ? "text-destructive" : "text-muted-foreground")}>
+                  {COST_SOURCE_LABEL[r.costSource]}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-muted-foreground">Sorted with the lowest profit first, so losses show at the top.</p>
+    </Card>
+  )
+}
+
+function Stat({ label, value, tone }: { label: string; value: string; tone?: "good" | "bad" }) {
+  return (
+    <div className="flex flex-col gap-0.5 rounded-md bg-muted px-3 py-2">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className={cn("text-lg font-semibold tabular-nums", tone === "bad" && "text-destructive", tone === "good" && "text-primary")}>
+        {value}
+      </span>
     </div>
   )
 }

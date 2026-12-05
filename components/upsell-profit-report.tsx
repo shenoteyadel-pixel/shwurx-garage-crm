@@ -1,7 +1,9 @@
 import Link from "next/link"
 import { Button, Card, Input } from "@/components/ui"
 import { cn } from "@/lib/utils"
-import { Stat, aed } from "@/components/addon-ledger-sections"
+import { Stat } from "@/components/addon-ledger-sections"
+
+const aed = (n: number) => `AED ${n.toLocaleString("en-AE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 export type ProfitGroup = { key: string; label: string; count: number; revenue: number; cost: number; profit: number; commission: number }
 export type ExtraGroup = { key: string; label: string; count: number; revenue: number }

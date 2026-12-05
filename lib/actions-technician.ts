@@ -46,6 +46,14 @@ async function loadTask(taskId: string) {
     .eq("id", taskId)
     .maybeSingle()
   if (error || !data) throw new Error("Task not found or you do not have access to it.")
+  const ctx = await requireSession()
+  const isManager = ["jobs.assign", "tasks.assign", "jobs.qc_approve"].some((p) =>
+    ctxCan(ctx, p as Parameters<typeof ctxCan>[1]),
+  )
+  if (data.technician_id !== ctx.userId && !isManager) {
+    throw new Error("Task not found or you do not have access to it.")
+  }
+  if (data.status === "qc_approved") throw new Error("This task has passed QC and is locked.")
   return { supabase, task: data }
 }
 
@@ -528,10 +536,12 @@ export async function requestTaskPart(taskId: string, formData: FormData): Promi
 
 const MAX_IMAGE = 8 * 1024 * 1024
 const MAX_VIDEO = 11 * 1024 * 1024
+const SAFE_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "image/gif"])
+const SAFE_VIDEO_TYPES = new Set(["video/mp4", "video/quicktime", "video/webm", "video/3gpp"])
 
 async function storePrivateMedia(jobId: string, file: File, expect: "image" | "video" | "any") {
-  const isImage = file.type.startsWith("image/")
-  const isVideo = file.type.startsWith("video/")
+  const isImage = SAFE_IMAGE_TYPES.has(file.type)
+  const isVideo = SAFE_VIDEO_TYPES.has(file.type)
   if (!isImage && !isVideo) throw new Error("Only photos and videos can be uploaded.")
   if (expect === "image" && !isImage) throw new Error("Attach a photo.")
   if (isImage && file.size > MAX_IMAGE) throw new Error("Photo is too large (max 8 MB).")

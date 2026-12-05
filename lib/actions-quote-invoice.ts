@@ -17,7 +17,7 @@ export type FromQuoteResult =
  */
 export async function createInvoiceFromQuote(quoteId: string): Promise<FromQuoteResult> {
   try {
-    const ctx = await requireAnyPermission(["purchase_orders.manage", "parts.view"])
+    const ctx = await requireAnyPermission(["purchase_orders.manage"])
     const supabase = await createClient()
     const db = createServiceClient()
 

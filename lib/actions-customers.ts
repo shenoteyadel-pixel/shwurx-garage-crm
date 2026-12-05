@@ -77,6 +77,12 @@ function genJobNumber() {
   return `SW-${y}${String(d.getMonth() + 1).padStart(2, "0")}-${rand}`
 }
 
+/** Only same-site relative paths are allowed as post-save destinations. */
+function safeRedirect(fd: FormData): string {
+  const v = String(fd.get("redirect_to") || "")
+  return v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/\\") ? v : ""
+}
+
 function s(fd: FormData, key: string): string | null {
   const v = String(fd.get(key) || "").trim()
   return v || null
@@ -91,8 +97,8 @@ function norm(v: string | null | undefined): string {
 
 // Live search for the intake wizard: match on name, mobile, company.
 export async function searchCustomers(query: string) {
-  const { supabase } = await requireUser()
-  const q = query.trim()
+  const { supabase } = await guard("customers.view")
+  const q = String(query ?? "").replace(/[,()*%\\"]/g, "").trim().slice(0, 80)
   if (q.length < 2) return []
   const { data } = await supabase
     .from("customers")
@@ -107,7 +113,7 @@ export async function searchCustomers(query: string) {
 
 // Exact mobile match — used to warn about duplicates before creating.
 export async function findCustomerByMobile(mobile: string) {
-  const { supabase } = await requireUser()
+  const { supabase } = await guard("customers.view")
   return findByMobileKey(supabase, mobile)
 }
 
@@ -152,7 +158,7 @@ export async function createCustomer(fd: FormData) {
   const payload: Record<string, unknown> = { created_by: user.id }
   for (const f of CUSTOMER_FIELDS) payload[f] = s(fd, f)
   payload.full_name = s(fd, "full_name") || "Unnamed Customer"
-  const redirectTo = String(fd.get("redirect_to") || "")
+  const redirectTo = safeRedirect(fd)
 
   // One profile per mobile number: open the existing customer instead of creating a duplicate.
   const existing = await findByMobileKey(supabase, payload.mobile as string | null)
@@ -195,7 +201,7 @@ export async function updateCustomer(id: string, fd: FormData) {
   revalidatePath("/customers")
   revalidatePath("/jobs")
   revalidatePath("/flow")
-  const redirectTo = String(fd.get("redirect_to") || "")
+  const redirectTo = safeRedirect(fd)
   if (redirectTo.startsWith("/")) redirect(redirectTo)
 }
 
@@ -240,7 +246,7 @@ export async function findVehicleByVinOrPlate(input: {
   plate_code?: string | null
   plate_number?: string | null
 }) {
-  const { supabase } = await requireUser()
+  const { supabase } = await guard("customers.view")
   const vin = (input.vin || "").trim()
   if (vin) {
     const { data } = await supabase
@@ -303,7 +309,7 @@ export async function createVehicle(fd: FormData) {
   after(() => backfillVehicleImage(data.id))
   await logCurrent("vehicle.create", "vehicle", data.id)
   revalidatePath("/customers")
-  const redirectTo = String(fd.get("redirect_to") || "")
+  const redirectTo = safeRedirect(fd)
   if (redirectTo) redirect(redirectTo)
   redirect(`/vehicles/${data.id}`)
 }
@@ -380,7 +386,7 @@ export async function createVehicleInline(input: {
 
 // List all vehicles owned by a customer (for the wizard's vehicle step).
 export async function getCustomerVehicles(customerId: string) {
-  const { supabase } = await requireUser()
+  const { supabase } = await guard("customers.view")
   const { data } = await supabase
     .from("vehicles")
     .select("id, make, model, variant, year, color, plate_emirate, plate_code, plate_number, vin, reference_image_url")

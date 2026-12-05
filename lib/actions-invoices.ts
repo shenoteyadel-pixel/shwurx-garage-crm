@@ -435,6 +435,9 @@ async function runExtractAndCreateInvoice(input: UploadedInvoiceInput): Promise<
   // as an opaque "React error #441".
   const blobPathname = input?.pathname
   if (!blobPathname) return { ok: false, error: "No file provided" }
+  if (!/^supplier-invoices\/[0-9a-f-]{36}\.[a-z0-9]{1,5}$/i.test(blobPathname)) {
+    return { ok: false, error: "Invalid upload" }
+  }
 
   // Read the uploaded file back for OCR.
   let bytes: Uint8Array
@@ -1029,10 +1032,16 @@ async function applyDraft(
   const discount = n(payload.discountAmount)
   const total = subtotal - discount + vat
 
+  const { data: current } = await supabase
+    .from("supplier_invoices")
+    .select("doc_type, status")
+    .eq("id", payload.id)
+    .single()
+  if (!current) throw new Error("Invoice not found.")
+  if (current.status !== "draft") throw new Error("Only draft invoices can be edited.")
   let docType = payload.docType
   if (!docType) {
-    const { data: current } = await supabase.from("supplier_invoices").select("doc_type").eq("id", payload.id).single()
-    docType = current?.doc_type === "quote" ? "quote" : "invoice"
+    docType = current.doc_type === "quote" ? "quote" : "invoice"
   }
   if (docType !== "quote" && !payload.invoiceNumber?.trim()) throw new Error(MISSING_INVOICE_NUMBER)
 

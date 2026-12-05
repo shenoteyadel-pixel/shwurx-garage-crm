@@ -8,6 +8,7 @@ import { appBaseUrl } from "@/lib/account-links"
 import { sendEmail, invoiceLinkEmail } from "@/lib/email"
 import { waMeLink } from "@/lib/whatsapp"
 import { notifyActivity } from "@/lib/activity"
+import { requirePermission } from "@/lib/rbac/context"
 
 function money(n: number) {
   return `AED ${Number(n).toLocaleString("en-AE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -18,6 +19,7 @@ function money(n: number) {
  * pay link to the customer. Returns a wa.me URL the browser opens.
  */
 export async function whatsappInvoiceLink(invoiceId: string): Promise<{ ok: boolean; url?: string; error?: string }> {
+  await requirePermission("invoices.view")
   const supabase = await createClient()
   const { data: inv } = await supabase
     .from("invoices")
@@ -39,6 +41,7 @@ export async function whatsappInvoiceLink(invoiceId: string): Promise<{ ok: bool
 
 /** Email the invoice pay link to the customer via Resend. */
 export async function emailInvoiceLink(invoiceId: string): Promise<{ ok: boolean; error?: string }> {
+  await requirePermission("invoices.view")
   const supabase = await createClient()
   const { data: inv } = await supabase
     .from("invoices")

@@ -2,7 +2,7 @@
 
 import { randomBytes } from "crypto"
 import { createServiceClient } from "@/lib/supabase/server"
-import { requirePermission, logAction } from "@/lib/rbac/context"
+import { requirePermission, logAction, getSessionContext, ctxCan } from "@/lib/rbac/context"
 import {
   generateActionLink,
   createManagedAuthUser,
@@ -36,6 +36,13 @@ async function isStaffAccount(userId: string, alreadyExisted: boolean): Promise<
   return !!data?.role && data.role !== "customer"
 }
 
+/** The email the linked auth account actually signs in with (never the editable customers.email). */
+async function loginEmailFor(userId: string): Promise<string | null> {
+  const svc = createServiceClient()
+  const { data } = await svc.auth.admin.getUserById(userId)
+  return data?.user?.email?.trim().toLowerCase() ?? null
+}
+
 /**
  * Idempotently ensure a customer has a portal login when their job card is
  * created, then email them the rich check-in message (vehicle, plate, job,
@@ -61,6 +68,9 @@ export async function ensureCustomerPortalForJob(input: {
     hasEmail: false,
     ...extra,
   })
+  const ctx = await getSessionContext()
+  if (!ctx?.isStaff || !(ctxCan(ctx, "jobs.create") || ctxCan(ctx, "customers.edit"))) return fail()
+  const canShareLink = ctxCan(ctx, "customers.edit")
   try {
     const svc = createServiceClient()
     const { data: customer } = await svc
@@ -71,7 +81,7 @@ export async function ensureCustomerPortalForJob(input: {
     if (!customer) return fail()
     if (!customer.email) return fail({ hasEmail: false })
 
-    const email = customer.email.trim().toLowerCase()
+    let email = customer.email.trim().toLowerCase()
 
     // Reuse an existing linked portal account, else create one.
     const { data: existingProfile } = await svc
@@ -82,6 +92,13 @@ export async function ensureCustomerPortalForJob(input: {
 
     let userId = existingProfile?.id ?? null
     let portalStatus: CustomerAccessResult["portalStatus"] = existingProfile ? "existing" : "created"
+
+    if (userId) {
+      if (await isStaffAccount(userId, true)) return fail({ hasEmail: true })
+      const loginEmail = await loginEmailFor(userId)
+      if (!loginEmail) return fail({ hasEmail: true })
+      email = loginEmail
+    }
 
     if (!userId) {
       try {
@@ -162,7 +179,7 @@ export async function ensureCustomerPortalForJob(input: {
       emailStatus: send.sent ? "sent" : "failed",
       emailError: send.error,
       passwordStatus,
-      setPasswordLink,
+      setPasswordLink: canShareLink ? setPasswordLink : null,
       hasEmail: true,
     }
   } catch (e) {
@@ -190,7 +207,7 @@ export async function inviteCustomerToPortal(customerId: string): Promise<Creden
   if (error || !customer) throw new Error("Customer not found.")
   if (!customer.email) throw new Error("Add an email to this customer before inviting them to the portal.")
 
-  const email = customer.email.trim().toLowerCase()
+  let email = customer.email.trim().toLowerCase()
 
   // Reuse an existing profile already linked to this customer, else create the account.
   const { data: existingProfile } = await svc
@@ -201,6 +218,15 @@ export async function inviteCustomerToPortal(customerId: string): Promise<Creden
 
   let userId = existingProfile?.id ?? null
   let alreadyExisted = !!userId
+
+  if (userId) {
+    if (await isStaffAccount(userId, true)) {
+      throw new Error("This customer is linked to a staff account. Contact the Owner.")
+    }
+    const loginEmail = await loginEmailFor(userId)
+    if (!loginEmail) throw new Error("Could not load the customer's portal login.")
+    email = loginEmail
+  }
 
   if (!userId) {
     const created = await createManagedAuthUser({
@@ -250,69 +276,6 @@ export async function inviteCustomerToPortal(customerId: string): Promise<Creden
   await logAction(ctx, "customer.portal_invite", "customer", customerId, { email, emailSent: send.sent })
   revalidatePath(`/customers/${customerId}`)
   return { ok: true, userId: userId!, email, link, emailSent: send.sent, emailError: send.error }
-}
-
-/**
- * Best-effort auto-provisioning of a customer portal account, called when a
- * customer gets their FIRST job card. Never throws — a failure here must not
- * block job creation. Skips silently when the customer has no email or already
- * has a linked portal account. Not permission-guarded because it runs inside an
- * already-authorized job-creation action.
- */
-export async function autoProvisionCustomerPortal(customerId: string): Promise<void> {
-  try {
-    const svc = createServiceClient()
-    const { data: customer } = await svc
-      .from("customers")
-      .select("id, full_name, email, mobile")
-      .eq("id", customerId)
-      .maybeSingle()
-    if (!customer?.email) return
-
-    const { data: existing } = await svc
-      .from("profiles")
-      .select("id")
-      .eq("customer_id", customerId)
-      .maybeSingle()
-    if (existing) return
-
-    const email = customer.email.trim().toLowerCase()
-    const { userId, alreadyExisted } = await createManagedAuthUser({
-      email,
-      metadata: { full_name: customer.full_name, must_set_password: true, is_customer: true, role: "customer" },
-    })
-    if (await isStaffAccount(userId, alreadyExisted)) return
-
-    const { error: pErr } = await svc.from("profiles").upsert(
-      {
-        id: userId,
-        email,
-        full_name: customer.full_name || email,
-        phone: customer.mobile || null,
-        role: "customer",
-        is_active: true,
-        customer_id: customerId,
-        must_set_password: true,
-        invited_at: new Date().toISOString(),
-        invite_status: "invited",
-      },
-      { onConflict: "id" },
-    )
-    if (pErr) {
-      if (!alreadyExisted) await deleteAuthUser(userId).catch(() => {})
-      return
-    }
-
-    const link = await generateActionLink({ email, type: "invite", redirectPath: "/portal" })
-    await sendEmail({
-      to: email,
-      subject: "Track your vehicle with SHWURX Auto Service Center",
-      html: customerWelcomeEmail({ name: customer.full_name ?? "", url: link }),
-      idempotencyKey: `customer-autoinvite/${userId}`,
-    })
-  } catch (e) {
-    console.log("[v0] autoProvisionCustomerPortal skipped:", (e as Error).message)
-  }
 }
 
 export type JobAccessInfo = {
@@ -608,7 +571,19 @@ export async function updateJobCustomerDetails(
   if (emailChanged && email) {
     const { data: profile } = await svc.from("profiles").select("id").eq("customer_id", customerId).maybeSingle()
     if (profile?.id) {
-      const { error: authErr } = await svc.auth.admin.updateUserById(profile.id, { email, email_confirm: true })
+      if (await isStaffAccount(profile.id, true)) {
+        return { ok: false, error: "Details saved, but this login belongs to a staff account and was not changed." }
+      }
+      const oldLoginEmail = await loginEmailFor(profile.id)
+      const { error: authErr } = await svc.auth.admin.updateUserById(profile.id, { email })
+      if (!authErr && oldLoginEmail && oldLoginEmail !== email) {
+        await sendEmail({
+          to: oldLoginEmail,
+          subject: "Your SHWURX portal login email was changed",
+          html: `<p>The email used to sign in to your SHWURX customer portal was changed by our staff. If you did not ask for this, please contact the service center right away.</p>`,
+          idempotencyKey: `portal-email-change/${profile.id}/${email}`,
+        }).catch(() => {})
+      }
       if (authErr) {
         return {
           ok: false,

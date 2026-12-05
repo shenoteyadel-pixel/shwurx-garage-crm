@@ -21,6 +21,9 @@ export async function addCarExpense(jobId: string, formData: FormData) {
   const hasInvoice = formData.get("has_invoice") === "on" || formData.get("has_invoice") === "true"
   const reference = String(formData.get("reference") || "").trim() || null
   const receiptUrl = String(formData.get("receipt_url") || "").trim() || null
+  if (receiptUrl && !/^https:\/\//i.test(receiptUrl) && !receiptUrl.startsWith("/api/")) {
+    throw new Error("Receipt link must start with https://")
+  }
   const expenseDate = String(formData.get("expense_date") || "").trim()
 
   const payload: Record<string, unknown> = {

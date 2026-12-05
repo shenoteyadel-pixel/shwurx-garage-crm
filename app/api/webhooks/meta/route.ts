@@ -24,7 +24,7 @@ interface LeadgenChange {
 
 function signatureOk(req: NextRequest, raw: string): boolean | null {
   const secret = process.env.META_APP_SECRET
-  if (!secret) return null
+  if (!secret) return false
   const header = req.headers.get("x-hub-signature-256") ?? ""
   const expected = `sha256=${createHmac("sha256", secret).update(raw).digest("hex")}`
   return safeEqual(header, expected)

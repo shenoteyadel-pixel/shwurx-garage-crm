@@ -1013,7 +1013,7 @@ function LineRow({
             className="text-xs"
           >
             <option value="__new">+ Create new part</option>
-            <option value="__expense">Expense (not a part)</option>
+            <option value="__expense">Outside labour / expense (not a part)</option>
             <option value="__ignore">Ignore (don&apos;t stock)</option>
             <optgroup label="Match existing">
               {inventory.map((i) => (
@@ -1040,7 +1040,7 @@ function LineRow({
         />
         <div className="col-span-12 sm:col-span-3 flex items-center gap-2 pb-2">
           {line.match_status === "expense" ? (
-            <Badge className="border-sky-500/30 bg-sky-500/15 text-sky-300">expense</Badge>
+            <Badge className="border-sky-500/30 bg-sky-500/15 text-sky-300">labour / expense</Badge>
           ) : (
             line.match_status !== "ignore" && (
               <span className="text-[10px] text-muted-foreground">{margin}% margin</span>

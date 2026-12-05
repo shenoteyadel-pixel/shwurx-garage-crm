@@ -234,6 +234,7 @@ async function loadPartsProfit(supabase: SupabaseClient, invData: any[]): Promis
           .from("supplier_invoice_items")
           .select("job_id, line_total, quantity, unit_cost, supplier_invoices!inner(status, deleted_at)")
           .in("job_id", ids)
+          .not("match_status", "in", "(ignore,expense)")
           .eq("supplier_invoices.status", "confirmed")
           .is("supplier_invoices.deleted_at", null),
         supabase.from("parts_requests").select("job_id, cost").in("job_id", ids).is("deleted_at", null).is("returned_at", null),

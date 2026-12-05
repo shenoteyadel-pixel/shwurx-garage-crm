@@ -31,7 +31,7 @@ export default async function FlowPage() {
   const { data: jobsRaw } = await boardClient
     .from("jobs")
     .select(
-      "id, job_number, customer_name, customer_mobile, vehicle_make, vehicle_model, vehicle_year, variant, color, body_type, plate_number, plate_emirate, plate_code, lift_bay, vehicle_reference_image_url, cover_photo_url, stage, approval_status, mileage, advisor_id, technician_id, estimated_completion, created_at, updated_at, paid_at, paid_amount, payment_method",
+      "id, job_number, customer_name, customer_mobile, vehicle_make, vehicle_model, vehicle_year, variant, color, body_type, plate_number, plate_emirate, plate_code, lift_bay, vehicle_reference_image_url, cover_photo_url, stage, approval_status, mileage, advisor_id, technician_id, master_technician_id, estimated_completion, created_at, updated_at, paid_at, paid_amount, payment_method",
     )
     .is("deleted_at", null)
     .order("updated_at", { ascending: false })
@@ -46,13 +46,18 @@ export default async function FlowPage() {
   // job has neither does the card fall back to the AI studio render. Damage,
   // parts, and document photos can never become the cover.
 
-  // Resolve advisor / technician display names.
+  // profiles RLS only exposes the viewer's own row, so staff names are read with the
+  // service client — limited to id + full_name of people already on these jobs.
   const staffIds = Array.from(
-    new Set(jobs.flatMap((j) => [j.advisor_id, j.technician_id]).filter((v): v is string => !!v)),
+    new Set(
+      jobs
+        .flatMap((j) => [j.advisor_id, j.technician_id, j.master_technician_id])
+        .filter((v): v is string => !!v),
+    ),
   )
   const nameById = new Map<string, string>()
   if (staffIds.length) {
-    const { data: staff } = await supabase.from("profiles").select("id, full_name").in("id", staffIds)
+    const { data: staff } = await createServiceClient().from("profiles").select("id, full_name").in("id", staffIds)
     for (const s of staff ?? []) nameById.set(s.id, s.full_name || "")
   }
 
@@ -91,7 +96,10 @@ export default async function FlowPage() {
     ...(j as any),
     cover: null,
     advisor: j.advisor_id ? nameById.get(j.advisor_id) ?? null : null,
-    technician: j.technician_id ? nameById.get(j.technician_id) ?? null : null,
+    technician:
+      (j.technician_id ? nameById.get(j.technician_id) : undefined) ||
+      (j.master_technician_id ? nameById.get(j.master_technician_id) : undefined) ||
+      null,
     payment_status: paymentStatus(j.id),
   }))
 

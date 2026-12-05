@@ -1,4 +1,5 @@
 "use server"
+import { nextJobNumber } from "@/lib/job-number"
 
 import { createClient } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
@@ -71,12 +72,6 @@ async function guard(perm: Parameters<typeof requirePermission>[0]): Promise<{
   return { supabase, ctx }
 }
 
-function genJobNumber() {
-  const d = new Date()
-  const y = String(d.getFullYear()).slice(2)
-  const rand = Math.floor(1000 + Math.random() * 9000)
-  return `SW-${y}${String(d.getMonth() + 1).padStart(2, "0")}-${rand}`
-}
 
 /* ---------------- Status transitions ---------------- */
 
@@ -356,7 +351,7 @@ export async function convertAppointmentToJob(
   const { data: job, error: jobErr } = await supabase
     .from("jobs")
     .insert({
-      job_number: genJobNumber(),
+      job_number: await nextJobNumber(),
       customer_id: customerId,
       customer_name: (appt.name || "").trim() || "Website Booking",
       customer_mobile: appt.phone || "",

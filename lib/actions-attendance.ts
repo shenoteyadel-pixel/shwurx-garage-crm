@@ -128,8 +128,26 @@ export async function checkIn(coords: Coords, note?: string, faceId?: Authentica
     source: "self",
     updated_at: iso,
   }
-  const { data, error } = await svc.from("attendance").upsert(row, { onConflict: "user_id,work_date" }).select("id").single()
-  if (error) return { ok: false, error: error.message }
+  // Conditional writes instead of an upsert, so a concurrent check-in or a
+  // manager's leave entry is never overwritten.
+  let data: { id: string } | null = null
+  if (existing) {
+    const { data: updated, error } = await svc
+      .from("attendance")
+      .update(row)
+      .eq("id", existing.id)
+      .is("check_in_at", null)
+      .not("status", "in", "(leave,sick,off)")
+      .select("id")
+      .maybeSingle()
+    if (error) return { ok: false, error: error.message }
+    data = updated
+  } else {
+    const { data: inserted, error } = await svc.from("attendance").insert(row).select("id").maybeSingle()
+    if (error && error.code !== "23505") return { ok: false, error: error.message }
+    data = inserted
+  }
+  if (!data) return { ok: false, error: "You have already checked in today, or today is marked as leave." }
 
   await logAction(ctx, "attendance.check_in", "attendance", data.id, { late_minutes: late, distance_m: distance })
   await notifyAttendanceManagers(

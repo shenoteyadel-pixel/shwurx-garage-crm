@@ -244,7 +244,9 @@ export async function confirmInvoiceCheckout(token: string, sessionId: string): 
   if (existing) return { paid: true }
 
   const amount = (session.amount_total ?? 0) / 100
-  await svc.from("payments").insert({
+  // payments_stripe_session_uniq rejects a second insert for the same session
+  // (refresh, replay, or the webhook racing this call).
+  const { error: insertError } = await svc.from("payments").insert({
     direction: "in",
     invoice_id: inv.id,
     amount,
@@ -252,6 +254,10 @@ export async function confirmInvoiceCheckout(token: string, sessionId: string): 
     reference: session.id,
     note: "Stripe online payment",
   })
+  if (insertError) {
+    if (insertError.code === "23505") return { paid: true }
+    throw new Error("Could not record the payment. Please refresh to try again.")
+  }
 
   const paid = (Number(inv.amount_paid) || 0) + amount
   const total = Number(inv.total) || 0

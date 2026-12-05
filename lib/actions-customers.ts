@@ -1,4 +1,5 @@
 "use server"
+import { nextJobNumber } from "@/lib/job-number"
 
 import { logCurrent } from "@/lib/rbac/context"
 
@@ -70,12 +71,6 @@ async function guard(perm: Permission): Promise<{ supabase: Awaited<ReturnType<t
   return { supabase, ctx, user: { id: ctx.userId } }
 }
 
-function genJobNumber() {
-  const d = new Date()
-  const y = String(d.getFullYear()).slice(2)
-  const rand = Math.floor(1000 + Math.random() * 9000)
-  return `SW-${y}${String(d.getMonth() + 1).padStart(2, "0")}-${rand}`
-}
 
 /** Only same-site relative paths are allowed as post-save destinations. */
 function safeRedirect(fd: FormData): string {
@@ -765,7 +760,7 @@ export async function createJobFromMaster(fd: FormData): Promise<JobCreateResult
     // Snapshot whatever image the vehicle already has. If none yet, it resolves
     // in the background and backfills every linked job (never blocks creation).
     const payload = {
-      job_number: genJobNumber(),
+      job_number: await nextJobNumber(),
       customer_id: customerId,
       vehicle_id: vehicleId,
       // Snapshot (denormalized) fields — keep the job card self-contained.

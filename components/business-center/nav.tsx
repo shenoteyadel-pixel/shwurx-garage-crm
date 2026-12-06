@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
 
 const LINKS = [
+  { href: "/business-center/dashboard", label: "Executive Dashboard" },
   { href: "/business-center/profile", label: "Corporate Profile" },
   { href: "/business-center/data-sources", label: "Data Sources" },
 ]

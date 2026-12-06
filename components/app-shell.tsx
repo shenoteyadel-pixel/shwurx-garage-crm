@@ -11,6 +11,7 @@ import { ThemeToggle } from "@/components/theme-toggle"
 import { LanguageToggle } from "@/components/site/site-controls"
 import { CrmAssist } from "@/components/crm/crm-assist"
 import { CrmSearch } from "@/components/crm/crm-search"
+import { PerformanceBanner } from "@/components/performance/performance-banner"
 import { useI18n } from "@/lib/i18n/provider"
 import { getCrmDict, roleLabel } from "@/lib/i18n/crm"
 import {
@@ -47,6 +48,7 @@ import {
   Wallet,
   Receipt,
   Trophy,
+  Gauge,
   CreditCard,
   Target,
   ListChecks,
@@ -143,6 +145,8 @@ const NAV_GROUPS = [
       { href: "/reports", label: "Reports", icon: BarChart3, anyOf: ["reports.view"] },
       { href: "/reports/labour", label: "Labour Report", icon: Clock, anyOf: ["reports.view"] },
       { href: "/reports/top-customers", label: "Top Customers", icon: Trophy, anyOf: ["reports.view"] },
+      { href: "/performance/team", label: "Team Performance", icon: Gauge, roles: ["owner", "general_manager"] },
+      { href: "/performance", label: "Performance Meter", icon: Gauge, exceptRoles: ["owner", "general_manager"] },
       { href: "/reports/staff-targets", label: "Staff Targets", icon: Target, ownerOnly: true },
       { href: "/reports/advisor-performance", label: "Advisor Performance", icon: Trophy, anyOf: ["payroll.manage"] },
       { href: "/my-performance", label: "My Performance", icon: Target, anyOf: ["quotations.edit"] },
@@ -321,6 +325,7 @@ export function AppShell({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/shwurx-logo-ink.png" alt="" className="block w-3/5 max-w-2xl -rotate-12 opacity-[0.04] dark:hidden" />
           </div>
+          <PerformanceBanner />
           {children}
           <UnsavedChangesGuard />
         </main>

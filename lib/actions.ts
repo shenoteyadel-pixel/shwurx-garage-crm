@@ -703,8 +703,10 @@ export async function updateJobDetails(jobId: string, formData: FormData) {
 export async function deleteJob(jobId: string, reason?: string, note?: string) {
   const { supabase, ctx } = await guard("jobs.delete")
   if (ctx.role !== "owner") throw new Error("Only the Owner can delete job cards.")
-  const closeReason = isCloseReason(reason) ? reason : "other"
+  if (!isCloseReason(reason)) throw new Error("Pick a reason for deleting this job card.")
+  const closeReason = reason
   const closeNote = (note ?? "").trim().slice(0, 500) || null
+  if (closeReason === "other" && !closeNote) throw new Error("Write a short note when the reason is Other.")
   const { error } = await supabase
     .from("jobs")
     .update({

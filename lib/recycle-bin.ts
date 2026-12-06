@@ -1,6 +1,7 @@
 import "server-only"
 import { createServiceClient } from "@/lib/supabase/server"
 import { requireSession } from "@/lib/rbac/context"
+import { restoreJobsCore } from "@/lib/job-recovery"
 
 /**
  * Recycle Bin — Owner-only view of soft-deleted (archived) records with the
@@ -184,6 +185,10 @@ export async function restoreArchived(entity: RecycleEntityKey, id: string): Pro
   const ctx = await requireOwner()
   const cfg = ENTITY_MAP[entity]
   if (!cfg) throw new Error("Unknown record type")
+  if (entity === "jobs") {
+    await restoreJobsCore(ctx, [id], null)
+    return
+  }
   const svc = createServiceClient()
   const { error } = await svc.from(cfg.table).update({ deleted_at: null, deleted_by: null }).eq("id", id)
   if (error) throw new Error(error.message)

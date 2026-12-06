@@ -107,6 +107,7 @@ export type Permission =
   | "gate_pass.release"
   | "subscriptions.manage" | "subscriptions.approve" | "subscriptions.view_assigned" | "continuity.view"
   | "insurance.view" | "insurance.manage" | "insurance.approve"
+  | "contracts.view" | "contracts.manage"
   | "users.manage" | "permissions.manage" | "settings.manage" | "audit.view"
 
 export interface PermGroup {
@@ -250,6 +251,13 @@ export const PERMISSION_CATALOG: PermGroup[] = [
       { key: "insurance.view", label: "View insurance companies, claims and estimates" },
       { key: "insurance.manage", label: "Create claims, estimates and manage insurers" },
       { key: "insurance.approve", label: "Record insurer approvals; reject, cancel or total-loss claims" },
+    ],
+  },
+  {
+    group: "Warranty & Service Contracts",
+    perms: [
+      { key: "contracts.view", label: "View warranty and service contracts and their claims" },
+      { key: "contracts.manage", label: "Create plans and contracts, send for signing, cancel" },
     ],
   },
   {

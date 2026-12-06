@@ -5,6 +5,7 @@ import { getSessionContext } from "@/lib/rbac/context"
 import { AppShell } from "@/components/app-shell"
 import { InvoiceForm } from "@/components/invoice-form"
 import { VAT_RATE } from "@/lib/constants"
+import { loadActiveContracts } from "@/lib/contract-claims"
 
 export const metadata = { title: "Edit Invoice · SHWURX Auto Service Center" }
 
@@ -17,7 +18,7 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ id
   const supabase = await createClient()
   const { data: inv } = await supabase
     .from("invoices")
-    .select("*, jobs(id, job_number, customer_name, customer_mobile, vehicle_year, vehicle_make, vehicle_model, plate_emirate, plate_code, plate_number), invoice_items(*)")
+    .select("*, jobs(id, job_number, customer_name, customer_mobile, vehicle_year, vehicle_make, vehicle_model, plate_emirate, plate_code, plate_number, vehicle_id), invoice_items(*)")
     .eq("id", id)
     .maybeSingle()
   if (!inv) notFound()
@@ -33,6 +34,7 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ id
       unit_price: Number(it.unit_price) || 0,
       billing_type: it.billing_type ?? "normal",
       free_reason: it.free_reason ?? "",
+      contract_id: it.contract_id ?? "",
       warranty_value: Number(it.warranty_value) || 0,
       warranty_unit: (it.warranty_unit ?? "") as "" | "days" | "months",
     }))
@@ -45,6 +47,7 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ id
         </h1>
         <InvoiceForm
           editInvoiceId={id}
+          contracts={await loadActiveContracts(supabase)}
           jobs={job ? [job] : []}
           defaultVat={VAT_RATE}
           prefill={{

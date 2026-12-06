@@ -101,7 +101,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
   const { data: quotation } = await supabase
     .from("quotations")
     .select(
-      "id, vat_rate, vat_inclusive, description, internal_notes, quotation_items(id, kind, name, part_number, detail, description, quantity, unit_price, labour_hours, labour_rate, labor, discount, category, recommendation, lead_time_days, sort_order, addon_type, catalog_id, catalog_revision_id)",
+      "id, vat_rate, vat_inclusive, description, internal_notes, quotation_items(id, kind, name, part_number, detail, description, quantity, unit_price, labour_hours, labour_rate, labor, discount, category, recommendation, lead_time_days, sort_order, addon_type, catalog_id, catalog_revision_id, part_condition, warranty_days)",
     )
     .eq("job_id", id)
     .order("created_at", { ascending: false })
@@ -197,7 +197,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
 
   const { data: parts } = await supabase
     .from("parts_requests")
-    .select("id, part_name, quantity, status, supplier, cost, notes, lead_time_days, released_at, returned_at, return_to, return_reason, return_quantity")
+    .select("id, part_name, quantity, status, supplier, cost, notes, lead_time_days, released_at, returned_at, return_to, return_reason, return_quantity, part_condition, warranty_days")
     .eq("job_id", id)
     .is("deleted_at", null)
     .order("created_at")
@@ -506,6 +506,8 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
       lead_time_days: Number(i.lead_time_days ?? 0),
       catalog_id: i.catalog_id ?? null,
       catalog_revision_id: i.catalog_revision_id ?? null,
+      part_condition: i.part_condition === "new" || i.part_condition === "used" ? i.part_condition : null,
+      warranty_days: i.warranty_days == null ? null : Number(i.warranty_days),
       catalog_price:
         i.catalog_revision_id != null
           ? Math.round(

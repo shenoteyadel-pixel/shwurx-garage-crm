@@ -4,6 +4,7 @@ import { PrintButton } from "@/components/print-button"
 import { DocHeader, DocWatermark, DocBrandStrip } from "@/components/doc-header"
 import { getSettings } from "@/lib/settings"
 import { formatCurrency, formatDate } from "@/lib/utils"
+import { conditionLabel } from "@/lib/part-condition"
 
 export default async function QuotationPrintPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -21,7 +22,7 @@ export default async function QuotationPrintPage({ params }: { params: Promise<{
   const { data: quotation } = await supabase
     .from("quotations")
     .select(
-      "id, vat_rate, description, parts_total, labor_total, discount_total, subtotal, vat_amount, total, created_at, quotation_items(kind, name, part_number, detail, description, quantity, unit_price, labour_hours, labour_rate, labor, discount, vat, line_total)",
+      "id, vat_rate, description, parts_total, labor_total, discount_total, subtotal, vat_amount, total, created_at, quotation_items(kind, name, part_number, detail, description, quantity, unit_price, labour_hours, labour_rate, labor, discount, vat, line_total, part_condition, warranty_days)",
     )
     .eq("job_id", id)
     .order("created_at", { ascending: false })
@@ -315,6 +316,11 @@ function PartsTable({ items }: { items: any[] }) {
             <tr key={i} className="border-b border-neutral-200 align-top">
               <td className="py-3 pr-2">
                 <ItemDetail name={it.name || it.description || "Part"} detail={it.detail} />
+                {conditionLabel(it.part_condition, it.warranty_days) && (
+                  <div className="mt-1 text-xs font-medium text-neutral-600">
+                    {conditionLabel(it.part_condition, it.warranty_days)}
+                  </div>
+                )}
               </td>
               <td className="py-3 px-2 font-mono text-xs text-neutral-500">{it.part_number || "—"}</td>
               <td className="py-3 px-2 text-right tabular-nums">{Number(it.quantity)}</td>

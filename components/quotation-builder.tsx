@@ -8,6 +8,7 @@ import { formatCurrency } from "@/lib/utils"
 import { quoteUnitPrice } from "@/lib/parts-catalog"
 import { searchCatalogForQuote, type QuoteCatalogOption } from "@/lib/actions-parts-catalog"
 import { Plus, Trash2, Save, Pencil, Printer, FileText, X, Lock, Wrench, Package, Tag, BookCheck } from "lucide-react"
+import { PartConditionTag } from "@/components/part-condition-fields"
 
 export type Recommendation = "required" | "recommended" | "optional"
 
@@ -39,6 +40,8 @@ export type Item = {
   catalog_revision_id?: string | null
   /** Approved ex-VAT catalog selling price. */
   catalog_price?: number | null
+  part_condition?: "new" | "used" | null
+  warranty_days?: number | null
 }
 
 export const LEAD_TIME_OPTIONS = Array.from({ length: 30 }, (_, i) => i + 1)
@@ -339,6 +342,9 @@ function SummaryLine({ it, vat, inclusive }: { it: Item; vat: number; inclusive:
                 #{it.part_number}
               </span>
             )}
+            {it.kind === "part" && (
+              <PartConditionTag condition={it.part_condition} warrantyDays={it.warranty_days} className="text-[10px]" />
+            )}
             {it.recommendation !== "required" && (
               <span className={`rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${rec.chip}`}>
                 {rec.label}
@@ -509,6 +515,8 @@ function QuotationEditor({
             lead_time_days: i.kind === "part" ? Number(i.lead_time_days) || 0 : 0,
             catalog_id: i.kind === "part" ? (i.catalog_id ?? null) : null,
             catalog_revision_id: i.kind === "part" ? (i.catalog_revision_id ?? null) : null,
+            part_condition: i.kind === "part" ? (i.part_condition ?? null) : null,
+            warranty_days: i.kind === "part" ? (i.warranty_days ?? null) : null,
           })),
       })
       if (res && "ok" in res && !res.ok) {

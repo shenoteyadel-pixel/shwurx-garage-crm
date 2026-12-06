@@ -31,6 +31,7 @@ import { getSettings } from "@/lib/settings"
 import { isCloseReason } from "@/lib/job-close"
 import { transitionJobStage, syncStageTracking } from "@/lib/workflow"
 import { ensureTechnicianTask } from "@/lib/technician-task-create"
+import { cleanCondition, cleanWarrantyDays, readConditionFromForm } from "@/lib/part-condition"
 import {
   PHOTO_KINDS,
   TRADE_VALUES,
@@ -804,6 +805,8 @@ export type QuoteItemInput = {
   lead_time_days?: number
   catalog_id?: string | null
   catalog_revision_id?: string | null
+  part_condition?: "new" | "used" | null
+  warranty_days?: number | null
   }
 
 function cleanLeadTime(kind: string, days: unknown): number | null {
@@ -992,6 +995,9 @@ export async function saveQuotation(
         sort_order: i.sort_order,
         catalog_id: i.kind === "part" && i.catalog_revision_id ? i.catalog_id : null,
         catalog_revision_id: i.kind === "part" && i.catalog_revision_id ? i.catalog_revision_id : null,
+        part_condition: i.kind === "part" ? cleanCondition(i.part_condition) : null,
+        warranty_days:
+          i.kind === "part" && cleanCondition(i.part_condition) === "used" ? cleanWarrantyDays(i.warranty_days) : null,
       })),
     )
     if (itemErr) throw new Error(itemErr.message)
@@ -1115,7 +1121,7 @@ export async function sendPartsToQuotation(jobId: string) {
   const { data: quotation } = await supabase
     .from("quotations")
     .select(
-      "vat_rate, vat_inclusive, description, internal_notes, quotation_items(kind, name, part_number, detail, quantity, unit_price, labour_hours, labour_rate, discount, category, recommendation, lead_time_days, sort_order, addon_type)",
+      "vat_rate, vat_inclusive, description, internal_notes, quotation_items(kind, name, part_number, detail, quantity, unit_price, labour_hours, labour_rate, discount, category, recommendation, lead_time_days, sort_order, addon_type, part_condition, warranty_days)",
     )
     .eq("job_id", jobId)
     .order("created_at", { ascending: false })
@@ -1140,12 +1146,14 @@ export async function sendPartsToQuotation(jobId: string) {
       category: i.category ?? undefined,
       recommendation: i.recommendation ?? "required",
       lead_time_days: Number(i.lead_time_days) || 0,
+      part_condition: cleanCondition(i.part_condition),
+      warranty_days: cleanWarrantyDays(i.warranty_days),
     }))
 
   // Active parts requests for this job.
   const { data: parts, error: partsErr } = await supabase
     .from("parts_requests")
-    .select("part_name, quantity, cost, notes")
+    .select("part_name, quantity, cost, notes, part_condition, warranty_days")
     .eq("job_id", jobId)
     .is("deleted_at", null)
     .order("created_at")
@@ -1173,6 +1181,8 @@ export async function sendPartsToQuotation(jobId: string) {
       labour_rate: 0,
       discount: 0,
       recommendation: "required",
+      part_condition: cleanCondition(p.part_condition),
+      warranty_days: cleanWarrantyDays(p.warranty_days),
     }))
 
   if (newParts.length === 0) {
@@ -1225,6 +1235,9 @@ export async function addPart(jobId: string, formData: FormData) {
   const quantity = Math.max(1, Math.min(999, Math.round(Number(formData.get("quantity") || 1)) || 1))
   // Only users who may see costs can record supplier/cost; technicians' requests stay price-free.
   const canCost = ctx.permissions.has("costs.view") || ctx.permissions.has("parts.manage")
+  // Purchasers must say whether the part is new or used (and the used-part warranty).
+  const cond = readConditionFromForm(formData, { required: canCost })
+  if (!cond.ok) throw new Error(cond.error)
 
   // Same part already requested or on the job card (in any wording) — don't double it.
   const [{ data: openReqs }, { data: quote }] = await Promise.all([
@@ -1266,6 +1279,8 @@ export async function addPart(jobId: string, formData: FormData) {
     lead_time_days: cleanLeadTime("part", Number(formData.get("lead_time_days") || 0)),
     status: "required",
     requested_by: ctx.userId,
+    part_condition: cond.condition,
+    warranty_days: cond.warrantyDays,
   })
   if (error) throw new Error(error.message)
   const { data: jobRow } = await supabase.from("jobs").select("job_number").eq("id", jobId).maybeSingle()
@@ -1287,6 +1302,12 @@ export async function updatePart(partId: string, jobId: string, formData: FormDa
   if (formData.has("supplier")) patch.supplier = String(formData.get("supplier") || "") || null
   if (formData.has("cost")) patch.cost = formData.get("cost") ? Number(formData.get("cost")) : null
   if (formData.has("lead_time_days")) patch.lead_time_days = cleanLeadTime("part", Number(formData.get("lead_time_days") || 0))
+  if (formData.has("part_condition")) {
+    const cond = readConditionFromForm(formData, { required: true })
+    if (!cond.ok) throw new Error(cond.error)
+    patch.part_condition = cond.condition
+    patch.warranty_days = cond.warrantyDays
+  }
   const { data: before } = await supabase.from("parts_requests").select("part_name, quantity, status").eq("id", partId).maybeSingle()
   const { error } = await supabase.from("parts_requests").update(patch).eq("id", partId)
   if (error) throw new Error(error.message)

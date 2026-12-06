@@ -5,6 +5,7 @@ import { addManualPurchasedPart } from "@/lib/actions-invoices"
 import { Button, Card, Input } from "@/components/ui"
 import { formatCurrency, cn } from "@/lib/utils"
 import { Loader2, PackagePlus, Plus } from "lucide-react"
+import { PartConditionFields } from "@/components/part-condition-fields"
 
 export function ManualPurchasePart({
   jobId,
@@ -93,16 +94,10 @@ export function ManualPurchasePart({
               placeholder={`Markup ${isUsed ? usedMarkup : defaultMarkup}%`}
             />
           </div>
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">
-            <input
-              type="checkbox"
-              name="is_used"
-              checked={isUsed}
-              onChange={(e) => setIsUsed(e.target.checked)}
-              className="h-4 w-4 accent-primary"
-            />
-            Used part (applies {usedMarkup}% used-parts markup)
-          </label>
+          <PartConditionFields onConditionChange={(c) => setIsUsed(c === "used")} />
+          {isUsed && (
+            <p className="text-xs text-muted-foreground">Used parts get the {usedMarkup}% used-parts markup.</p>
+          )}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>
               Cancel

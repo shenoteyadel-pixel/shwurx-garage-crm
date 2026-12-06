@@ -7,6 +7,7 @@ import { Button, Card, Input, Select } from "@/components/ui"
 import { PART_STATUSES } from "@/lib/constants"
 import { formatCurrency, cn } from "@/lib/utils"
 import { Plus, Trash2, Package, FileUp, Loader2, Undo2 } from "lucide-react"
+import { PartConditionFields, PartConditionTag } from "@/components/part-condition-fields"
 
 type Part = {
   id: string
@@ -23,6 +24,8 @@ type Part = {
   return_to?: "supplier" | "stock" | null
   return_reason?: string | null
   return_quantity?: number | null
+  part_condition?: "new" | "used" | null
+  warranty_days?: number | null
 }
 
 const SECTIONS = [
@@ -145,8 +148,13 @@ export function PartsManager({
       {adding && (
         <form
           action={async (fd) => {
-            await addPart(jobId, fd)
-            setAdding(false)
+            try {
+              await addPart(jobId, fd)
+              setAdding(false)
+              setFeedback(null)
+            } catch (e) {
+              setFeedback({ tone: "error", text: e instanceof Error ? e.message : "Could not add the part." })
+            }
           }}
           className="mb-4 grid gap-2 rounded-lg border border-border bg-background/40 p-3 sm:grid-cols-2"
         >
@@ -155,6 +163,7 @@ export function PartsManager({
           <Input name="supplier" placeholder="Supplier" />
           <Input name="cost" type="number" min="0" step="0.01" placeholder="Cost (per unit)" />
           <Input name="notes" placeholder="Notes" />
+          <PartConditionFields className="sm:col-span-2" />
           <label className="flex flex-col gap-1 text-xs text-muted-foreground sm:col-span-2">
             Delivery time (if it needs ordering)
             <Select name="lead_time_days" defaultValue="0">
@@ -338,7 +347,10 @@ function PartRow({ jobId, part }: { jobId: string; part: Part }) {
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-background/40 p-3">
       <div className="min-w-0 flex-1">
-        <div className="truncate font-medium">{part.part_name}</div>
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-medium">{part.part_name}</span>
+          <PartConditionTag condition={part.part_condition} warrantyDays={part.warranty_days} />
+        </div>
         <div className="text-xs text-muted-foreground">
           {part.source ? `${SOURCE_LABEL[part.source]} · ` : ""}
           Qty {part.quantity}

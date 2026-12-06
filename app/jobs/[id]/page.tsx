@@ -531,7 +531,10 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
     })) ?? []
 
   const role = profile?.role || "advisor"
-  const showPrices = canViewPrices(role)
+  const isPurchaserRole = ["parts", "parts_manager", "parts_staff"].includes(role)
+  const showPrices =
+    (sessionCtx?.permissions.has("prices.view") ?? false) || (canViewPrices(role) && !isPurchaserRole)
+  const canSeeCustomer = sessionCtx?.permissions.has("customers.view") ?? false
 
   // Cover photo = the explicitly chosen cover only. Never auto-derived from
   // uploaded photos, so a parts/document shot can never become the vehicle image.
@@ -1044,7 +1047,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
             />
           )}
 
-          {job.customer_id && (
+          {job.customer_id && canSeeCustomer && (
             <JobCustomerAccess jobId={job.id} canEdit={sessionCtx?.permissions.has("customers.edit") ?? false} />
           )}
 

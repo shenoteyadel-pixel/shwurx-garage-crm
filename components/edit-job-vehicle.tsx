@@ -397,7 +397,9 @@ export function EditJobVehicle({
                   </div>
                 </fieldset>
                 <div className="space-y-1.5">
-                  <Label htmlFor="close-note">Note (optional)</Label>
+                  <Label htmlFor="close-note">
+                    {closeReason === "other" ? "Note (required)" : "Note (optional)"}
+                  </Label>
                   <Input
                     id="close-note"
                     value={closeNote}
@@ -436,7 +438,11 @@ export function EditJobVehicle({
                   <Button
                     type="button"
                     size="sm"
-                    disabled={deleting || confirmText.trim().toUpperCase() !== "DELETE"}
+                    disabled={
+                      deleting ||
+                      confirmText.trim().toUpperCase() !== "DELETE" ||
+                      (closeReason === "other" && !closeNote.trim())
+                    }
                     onClick={() => {
                       setDeleteError(null)
                       startDelete(async () => {

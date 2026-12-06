@@ -131,6 +131,13 @@ const NAV_GROUPS = [
   ],
   },
   {
+  label: "Warranty & Service",
+  items: [
+  { href: "/contracts", label: "Contracts", icon: FileText, anyOf: ["contracts.view"] },
+  { href: "/contracts/plans", label: "Contract Plans", icon: ListChecks, anyOf: ["contracts.view"] },
+  ],
+  },
+  {
   label: "Insights",
     items: [
       { href: "/reports", label: "Reports", icon: BarChart3, anyOf: ["reports.view"] },

@@ -34,6 +34,8 @@ import { InspectionPanel } from "@/components/inspection/inspection-panel"
 import { FullInspectionPanel, type FullInspectionData } from "@/components/inspection/full-inspection-panel"
 import { JobTypeSwitch } from "@/components/job-type-switch"
 import { ComebackBanner, CreateComebackButton, type ComebackInfo } from "@/components/comeback-panel"
+import { loadActiveContracts } from "@/lib/contract-claims"
+import { ShieldCheck as ContractIcon } from "lucide-react"
 import { normalizeChecklist, type JobType } from "@/lib/full-inspection-config"
 import { TechnicianJobCard } from "@/components/technician-job-card"
 import { TechPartsRequest } from "@/components/tech-parts-request"
@@ -325,6 +327,16 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
     .eq("comeback_of", id)
     .is("deleted_at", null)
     .order("created_at", { ascending: false })
+  const carContracts = job.vehicle_id
+    ? ((await loadActiveContracts(supabase)) as Array<{
+        id: string
+        contract_number: string
+        plan_name: string
+        kind: string
+        vehicle_id: string | null
+        end_date: string
+      }>).filter((c) => c.vehicle_id === job.vehicle_id)
+    : []
 
   // AI Diagnostic Assistant: session + technician-verified test workflow.
   const { data: diagnosticSession } = await supabase
@@ -633,6 +645,25 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
           </div>
         )}
       </div>
+
+      {carContracts.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm">
+          <ContractIcon className="size-5 text-primary" aria-hidden="true" />
+          <span className="font-medium">This car is covered:</span>
+          {carContracts.map((c) => (
+            <Link
+              key={c.id}
+              href={`/contracts/${c.id}`}
+              className="rounded-md border border-border bg-background px-2 py-1 hover:border-primary"
+            >
+              {c.contract_number} · {c.plan_name} ({c.kind === "warranty" ? "Warranty" : "Service"}, to {c.end_date})
+            </Link>
+          ))}
+          <span className="text-muted-foreground">
+            {'On the invoice, set covered lines to "Covered by contract".'}
+          </span>
+        </div>
+      )}
 
       {comebackInfo && (
         <ComebackBanner

@@ -4,6 +4,7 @@ import { getShellUser } from "@/lib/shell-user"
 import { AppShell } from "@/components/app-shell"
 import { InvoiceForm } from "@/components/invoice-form"
 import { VAT_RATE } from "@/lib/constants"
+import { loadActiveContracts } from "@/lib/contract-claims"
 
 export const metadata = { title: "New Invoice · SHWURX Auto Service Center" }
 
@@ -29,16 +30,17 @@ export default async function NewInvoicePage({
 
   const { data: jobs } = await supabase
     .from("jobs")
-    .select("id, job_number, customer_name, customer_mobile, vehicle_year, vehicle_make, vehicle_model, plate_emirate, plate_code, plate_number")
+    .select("id, job_number, customer_name, customer_mobile, vehicle_year, vehicle_make, vehicle_model, plate_emirate, plate_code, plate_number, vehicle_id")
     .order("created_at", { ascending: false })
     .limit(200)
+  const contracts = await loadActiveContracts(supabase)
 
   // Prefill from a job's latest quotation when arriving via ?job=
   let prefill: any = null
   if (job) {
     const { data: j } = await supabase
       .from("jobs")
-      .select("id, job_number, customer_name, customer_mobile, vehicle_year, vehicle_make, vehicle_model, plate_emirate, plate_code, plate_number")
+      .select("id, job_number, customer_name, customer_mobile, vehicle_year, vehicle_make, vehicle_model, plate_emirate, plate_code, plate_number, vehicle_id")
       .eq("id", job)
       .maybeSingle()
     const { data: quote } = await supabase
@@ -129,7 +131,7 @@ export default async function NewInvoicePage({
     <AppShell user={user}>
       <div className="mx-auto max-w-4xl">
         <h1 className="mb-6 text-2xl font-bold tracking-tight">New Invoice</h1>
-        <InvoiceForm jobs={jobs ?? []} prefill={prefill} defaultVat={VAT_RATE} />
+        <InvoiceForm jobs={jobs ?? []} prefill={prefill} defaultVat={VAT_RATE} contracts={contracts} />
       </div>
     </AppShell>
   )

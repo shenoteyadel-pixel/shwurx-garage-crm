@@ -19,6 +19,7 @@ type Job = {
   plate_emirate: string | null
   plate_code: string | null
   plate_number: string | null
+  vehicle_id?: string | null
 }
 type Line = {
   key: string
@@ -30,6 +31,15 @@ type Line = {
   free_reason: string
   warranty_value: number
   warranty_unit: "" | "days" | "months"
+  contract_id: string
+}
+export type ContractOption = {
+  id: string
+  contract_number: string
+  plan_name: string
+  kind: string
+  vehicle_id: string | null
+  end_date: string
 }
 type Prefill = {
   jobId: string
@@ -56,6 +66,7 @@ const line = (p?: Partial<Line>): Line => ({
   free_reason: p?.free_reason ?? "",
   warranty_value: p?.warranty_value ?? 0,
   warranty_unit: p?.warranty_unit ?? "",
+  contract_id: p?.contract_id ?? "",
 })
 
 const lineValue = (l: Line) => (Number(l.quantity) || 0) * (Number(l.unit_price) || 0)
@@ -65,11 +76,13 @@ export function InvoiceForm({
   prefill,
   defaultVat,
   editInvoiceId,
+  contracts = [],
 }: {
   jobs: Job[]
   prefill: Prefill | null
   defaultVat: number
   editInvoiceId?: string
+  contracts?: ContractOption[]
 }) {
   const editing = !!editInvoiceId
   const router = useRouter()
@@ -102,7 +115,13 @@ export function InvoiceForm({
 
   const gross = lines.reduce((s, l) => s + (isFree(l.billing_type) ? 0 : lineValue(l)), 0)
   const freeValue = lines.reduce((s, l) => s + (isFree(l.billing_type) ? lineValue(l) : 0), 0)
-  const missingReason = lines.some((l) => l.description.trim() && isFree(l.billing_type) && !l.free_reason.trim())
+  const jobVehicle = jobs.find((j) => j.id === jobId)?.vehicle_id ?? null
+  const carContracts = jobVehicle ? contracts.filter((c) => c.vehicle_id === jobVehicle) : contracts
+  const missingReason = lines.some(
+    (l) =>
+      l.description.trim() &&
+      (l.billing_type === "contract" ? !l.contract_id : isFree(l.billing_type) && !l.free_reason.trim()),
+  )
   const missingWarranty = lines.some((l) => l.description.trim() && l.warranty_unit && !(Number(l.warranty_value) > 0))
   const subtotal = Math.max(0, gross - (Number(discount) || 0))
   const vat = (subtotal * vatRate) / 100
@@ -141,6 +160,7 @@ export function InvoiceForm({
           free_reason: isFree(l.billing_type) ? l.free_reason.trim() : null,
           warranty_value: l.warranty_unit ? Number(l.warranty_value) || 0 : null,
           warranty_unit: l.warranty_unit || null,
+          contract_id: l.billing_type === "contract" ? l.contract_id || null : null,
         })),
       }
       const res = editInvoiceId
@@ -255,7 +275,27 @@ export function InvoiceForm({
                   ))}
                 </Select>
               </div>
-              {isFree(l.billing_type) && (
+              {l.billing_type === "contract" && (
+                <div className="col-span-12 sm:col-span-4">
+                  <Label htmlFor={`c${l.key}`}>Which contract</Label>
+                  <Select
+                    id={`c${l.key}`}
+                    value={l.contract_id}
+                    onChange={(e) => update(l.key, { contract_id: e.target.value })}
+                    aria-invalid={!!l.description.trim() && !l.contract_id}
+                  >
+                    <option value="">
+                      {carContracts.length ? "— Pick contract —" : "No active contract for this car"}
+                    </option>
+                    {carContracts.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.contract_number} · {c.plan_name} (to {c.end_date})
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              )}
+              {isFree(l.billing_type) && l.billing_type !== "contract" && (
                 <div className="col-span-12 sm:col-span-4">
                   <Label htmlFor={`r${l.key}`}>Reason (shown on invoice)</Label>
                   <Input

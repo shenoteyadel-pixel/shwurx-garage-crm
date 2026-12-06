@@ -3,7 +3,7 @@ import { handleUpload, type HandleUploadBody } from "@vercel/blob/client"
 import { createClient } from "@/lib/supabase/server"
 import { getSessionContext } from "@/lib/rbac/context"
 
-const ALLOWED_UPLOAD_PATH = /^(supplier-invoices|payment-receipts)\/[0-9a-f-]{36}\.[a-z0-9]{1,5}$/i
+const ALLOWED_UPLOAD_PATH = /^(supplier-invoices|payment-receipts|contract-scans)\/[0-9a-f-]{36}\.[a-z0-9]{1,5}$/i
 
 // Issues a short-lived client token so the browser can upload a supplier
 // invoice (photo / PDF) DIRECTLY to Vercel Blob. This is required because

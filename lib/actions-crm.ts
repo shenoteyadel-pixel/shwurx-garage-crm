@@ -9,6 +9,7 @@ import { requirePermission, requireAnyPermission, logAction, type SessionContext
 import { notifyActivity } from "@/lib/activity"
 import { issueGatePass } from "@/lib/gate-pass"
 import { getInvoiceBlockers } from "@/lib/invoice-readiness"
+import { prepareContractClaims, saveContractClaims } from "@/lib/contract-claims"
 import type { Permission } from "@/lib/rbac/roles"
 import { STOCK_USAGE_TYPES, type StockUsageType } from "@/lib/stock-usage"
 
@@ -434,10 +435,15 @@ type InvLine = {
   description: string
   quantity: number
   unit_price: number
-  billing_type?: "normal" | "satisfaction" | "warranty"
+  billing_type?: "normal" | "satisfaction" | "warranty" | "contract"
   free_reason?: string | null
   warranty_value?: number | null
   warranty_unit?: "days" | "months" | null
+  contract_id?: string | null
+}
+
+function readBilling(raw: InvLine): NonNullable<InvLine["billing_type"]> {
+  return raw.billing_type === "satisfaction" || raw.billing_type === "warranty" || raw.billing_type === "contract" ? raw.billing_type : "normal"
 }
 
 const chargeable = (i: InvLine) => !i.billing_type || i.billing_type === "normal"
@@ -556,9 +562,9 @@ export async function createInvoice(payload: {
   for (const raw of (Array.isArray(payload.items) ? payload.items : []).filter((l) => String(l?.description ?? "").trim())) {
     const checked = checkInvoiceLine(raw)
     if ("error" in checked) return { error: checked.error }
-    const billing = raw.billing_type === "satisfaction" || raw.billing_type === "warranty" ? raw.billing_type : "normal"
+    const billing = readBilling(raw)
     const reason = (raw.free_reason ?? "").trim()
-    if (billing !== "normal" && !reason) {
+    if (billing !== "normal" && billing !== "contract" && !reason) {
       return { error: `Add a reason for the free item "${raw.description.trim()}".` }
     }
     const wValue = Math.floor(Number(raw.warranty_value) || 0)
@@ -571,6 +577,7 @@ export async function createInvoice(payload: {
       ...checked,
       billing_type: billing,
       free_reason: billing === "normal" ? null : reason.slice(0, 300),
+      contract_id: billing === "contract" ? raw.contract_id ?? null : null,
       warranty_value: wUnit ? wValue : null,
       warranty_unit: wUnit,
     })
@@ -579,6 +586,8 @@ export async function createInvoice(payload: {
   if ("error" in totals) return { error: totals.error }
   const { discount, vatRate } = totals
   const t = computeInvoice(lines, discount, vatRate)
+  const prepared = await prepareContractClaims(supabase, lines, payload.jobId, null)
+  if ("error" in prepared) return { error: prepared.error }
 
   const { data: invNum } = await supabase.rpc("next_doc_number", { p_type: "invoice", p_prefix: "INV" })
 
@@ -625,9 +634,11 @@ export async function createInvoice(payload: {
         free_reason: l.free_reason ?? null,
         warranty_value: l.warranty_value ?? null,
         warranty_unit: l.warranty_unit ?? null,
+        contract_id: l.contract_id ?? null,
       })),
     )
   }
+  await saveContractClaims(supabase, prepared.claims, inv.id, payload.jobId, user.id)
   if (payload.jobId) await applyJobDeposits(supabase, payload.jobId, inv.id, t.total)
   await logAction(ctx, "invoice.create", "invoice", inv.id, { invoice_number: invNum, total: t.total })
   if (overriddenBlockers.length) {
@@ -663,7 +674,7 @@ export async function updateInvoice(
 
   const { data: current } = await supabase
     .from("invoices")
-    .select("id, invoice_number, status, amount_paid")
+    .select("id, invoice_number, status, amount_paid, job_id")
     .eq("id", invoiceId)
     .maybeSingle()
   if (!current) return { error: "Invoice not found." }
@@ -673,9 +684,9 @@ export async function updateInvoice(
   for (const raw of (Array.isArray(payload.items) ? payload.items : []).filter((l) => String(l?.description ?? "").trim())) {
     const checked = checkInvoiceLine(raw)
     if ("error" in checked) return { error: checked.error }
-    const billing = raw.billing_type === "satisfaction" || raw.billing_type === "warranty" ? raw.billing_type : "normal"
+    const billing = readBilling(raw)
     const reason = (raw.free_reason ?? "").trim()
-    if (billing !== "normal" && !reason) return { error: `Add a reason for the free item "${raw.description.trim()}".` }
+    if (billing !== "normal" && billing !== "contract" && !reason) return { error: `Add a reason for the free item "${raw.description.trim()}".` }
     const wValue = Math.floor(Number(raw.warranty_value) || 0)
     const wUnit = raw.warranty_unit === "days" || raw.warranty_unit === "months" ? raw.warranty_unit : null
     if (wUnit && wValue <= 0) return { error: `Enter how many ${wUnit} of warranty for "${raw.description.trim()}".` }
@@ -684,6 +695,7 @@ export async function updateInvoice(
       ...checked,
       billing_type: billing,
       free_reason: billing === "normal" ? null : reason.slice(0, 300),
+      contract_id: billing === "contract" ? raw.contract_id ?? null : null,
       warranty_value: wUnit ? wValue : null,
       warranty_unit: wUnit,
     })
@@ -694,6 +706,8 @@ export async function updateInvoice(
   if ("error" in totals) return { error: totals.error }
   const { discount, vatRate } = totals
   const t = computeInvoice(lines, discount, vatRate)
+  const prepared = await prepareContractClaims(supabase, lines, current.job_id ?? null, invoiceId)
+  if ("error" in prepared) return { error: prepared.error }
   const paid = Number(current.amount_paid) || 0
   if (paid > t.total + 0.01) {
     return { error: `The customer already paid ${paid.toFixed(2)}, which is more than the new total. Refund first or keep the total higher.` }
@@ -738,9 +752,11 @@ export async function updateInvoice(
       free_reason: l.free_reason ?? null,
       warranty_value: l.warranty_value ?? null,
       warranty_unit: l.warranty_unit ?? null,
+      contract_id: l.contract_id ?? null,
     })),
   )
   if (insErr) return { error: insErr.message }
+  await saveContractClaims(supabase, prepared.claims, invoiceId, current.job_id ?? null, ctx.userId ?? null)
 
   await logAction(ctx, "invoice.update", "invoice", invoiceId, { invoice_number: current.invoice_number, total: t.total })
   await notifyActivity({ title: `Invoice ${current.invoice_number} edited`, link: `/invoices/${invoiceId}` })
@@ -919,6 +935,7 @@ export async function cancelInvoice(invoiceId: string) {
     .eq("id", invoiceId)
     .select("invoice_number, job_id")
     .maybeSingle()
+  await supabase.from("contract_claims").delete().eq("invoice_id", invoiceId)
   await logAction(ctx, "invoice.cancel", "invoice", invoiceId, { invoice_number: inv?.invoice_number })
   await notifyActivity({ title: `Invoice ${inv?.invoice_number ?? ""} cancelled`.trim(), link: `/invoices/${invoiceId}` })
   revalidatePath(`/invoices/${invoiceId}`)

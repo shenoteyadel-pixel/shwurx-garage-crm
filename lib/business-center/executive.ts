@@ -48,7 +48,7 @@ export function resolvePeriod(yearParam?: string, monthParam?: string) {
   return { year, month, from: iso(fromD), to: iso(toD), label, monthCount: month ? 1 : 12 }
 }
 
-function previousPeriod(year: number, month: number | null) {
+export function previousPeriod(year: number, month: number | null) {
   if (!month) return { from: `${year - 1}-01-01`, to: `${year - 1}-12-31` }
   const fromD = new Date(year, month - 2, 1)
   const toD = new Date(year, month - 1, 0)

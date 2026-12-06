@@ -43,7 +43,7 @@ export default async function NewInvoicePage({
       .maybeSingle()
     const { data: quote } = await supabase
       .from("quotations")
-      .select("vat_rate, discount_total, quotation_items(kind, name, description, quantity, unit_price, labour_hours, labour_rate)")
+      .select("vat_rate, discount_total, quotation_items(kind, name, description, quantity, unit_price, labour_hours, labour_rate, part_condition, warranty_days)")
       .eq("job_id", job)
       .order("created_at", { ascending: false })
       .limit(1)
@@ -54,11 +54,15 @@ export default async function NewInvoicePage({
         const isPart = it.kind === "part"
         const qty = isPart ? Number(it.quantity) || 1 : Number(it.labour_hours) > 0 ? Number(it.labour_hours) : 1
         const price = isPart ? Number(it.unit_price) || 0 : Number(it.labour_rate) || 0
+        const baseName = it.name || it.description || (isPart ? "Part" : "Labour")
+        const condition = isPart && (it.part_condition === "new" || it.part_condition === "used") ? it.part_condition : null
+        const usedWarrantyDays = condition === "used" ? Number(it.warranty_days) || 0 : 0
         return {
           kind: isPart ? "part" : "labour",
-          description: it.name || it.description || (isPart ? "Part" : "Labour"),
+          description: condition ? `${baseName} (${condition === "used" ? "Used" : "New"})` : baseName,
           quantity: qty,
           unit_price: price,
+          ...(usedWarrantyDays > 0 ? { warranty_value: usedWarrantyDays, warranty_unit: "days" as const } : {}),
         }
       })
 

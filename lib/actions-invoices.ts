@@ -20,6 +20,7 @@ import { linkInvoiceToOpenQuote, getJobApprovals, samePart } from "@/lib/quote-i
 import { settleOpenQuotes } from "@/lib/quote-settle"
 import { reconcileJobParts } from "@/lib/job-parts-reconcile"
 import { reconcilePartsRequests } from "@/lib/parts-requests-reconcile"
+import { readConditionFromForm } from "@/lib/part-condition"
 
 // Both purchasing managers and parts staff capture and receive supplier
 // invoices, matching the nav, layout and dashboard buttons.
@@ -599,7 +600,15 @@ type QuoteRow = {
 async function addPartToJobQuotation(
   supabase: Awaited<ReturnType<typeof createClient>>,
   jobId: string,
-  part: { name: string; partNumber: string | null; quantity: number; unitPrice: number; detail: string },
+  part: {
+    name: string
+    partNumber: string | null
+    quantity: number
+    unitPrice: number
+    detail: string
+    condition?: "new" | "used" | null
+    warrantyDays?: number | null
+  },
   defaultVat: number,
   opts: { keepCustomerPrice?: boolean; targetItemId?: string | null } = {},
 ): Promise<"added" | "updated"> {
@@ -666,6 +675,9 @@ async function addPartToJobQuotation(
         (i) => i.name,
       )
   // The purchaser's explicit choice beats any name matching.
+  const conditionPatch = part.condition
+    ? { part_condition: part.condition, warranty_days: part.condition === "used" ? (part.warrantyDays ?? 0) : null }
+    : {}
   const target = opts.targetItemId ?? null
   const chosen = target && target !== "new" ? items.find((i) => isPart(i) && i.id === target) : undefined
   const match = target === "new" ? undefined : (chosen ?? exactMatch ?? smartMatch)
@@ -696,7 +708,7 @@ async function addPartToJobQuotation(
     // quantity they signed for stay as they are; only the bill reference changes.
     const { error } = await supabase
       .from("quotation_items")
-      .update({ detail: part.detail, part_number: match.part_number || part.partNumber })
+      .update({ detail: part.detail, part_number: match.part_number || part.partNumber, ...conditionPatch })
       .eq("id", match.id)
     if (error) throw new Error(`Could not update "${part.name}" on the job card: ${error.message}`)
     return "updated"
@@ -719,6 +731,7 @@ async function addPartToJobQuotation(
         part_number: match.part_number,
         quantity: match.quantity,
         ...(takeInvoice ? { detail: part.detail } : {}),
+        ...conditionPatch,
         vat: m.vat,
         line_total: m.lineTotal,
       })
@@ -747,6 +760,7 @@ async function addPartToJobQuotation(
       line_total: m.lineTotal,
       recommendation: "required",
       sort_order: items.length,
+      ...conditionPatch,
     })
     if (error) throw new Error(`Could not add "${part.name}" to the job card: ${error.message}`)
     items.push(row)
@@ -811,8 +825,11 @@ export async function addManualPurchasedPart(
     const oem = String(formData.get("oem") || "").trim().slice(0, 100) || null
     const markupRaw = String(formData.get("markup_pct") || "").trim()
 
+    const cond = readConditionFromForm(formData, { required: true })
+    if (!cond.ok) return { ok: false, error: cond.error }
+    const isUsed = cond.condition === "used"
+
     const settings = await getSettings()
-    const isUsed = String(formData.get("is_used") || "") === "on"
     const markup =
       markupRaw !== "" && n(markupRaw, -1) >= 0
         ? n(markupRaw)
@@ -831,6 +848,8 @@ export async function addManualPurchasedPart(
       cost: unitCost,
       notes: `Manual purchase (no invoice) · ${partNumber}`,
       requested_by: ctx.userId,
+      part_condition: cond.condition,
+      warranty_days: cond.warrantyDays,
     })
     if (prErr) throw new Error(`Could not add the part to the job: ${prErr.message}`)
 
@@ -843,6 +862,8 @@ export async function addManualPurchasedPart(
         quantity,
         unitPrice: salePrice,
         detail: isUsed ? "Used part · manual purchase (no invoice)" : "Manual purchase (no invoice)",
+        condition: cond.condition,
+        warrantyDays: cond.warrantyDays,
       },
       n(settings.vat_rate, 5),
     )

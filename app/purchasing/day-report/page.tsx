@@ -1,5 +1,5 @@
 import { getShellUser } from "@/lib/shell-user"
-import { requireSession } from "@/lib/rbac/context"
+import { requirePageAccess } from "@/lib/rbac/context"
 import { AppShell } from "@/components/app-shell"
 import { PurchasingTabs } from "@/components/purchasing-tabs"
 import { Card } from "@/components/ui"
@@ -26,19 +26,16 @@ type ReportRow = {
 }
 
 export default async function DayReportPage() {
+  await requirePageAccess(["purchase_orders.manage", "parts.manage"], "Day Report")
   const user = await getShellUser()
-  const perms = new Set(user.permissions)
-  const canApply = perms.has("purchase_orders.manage") || perms.has("parts.manage")
-  const isOwner = user.role === "owner"
+  const canApply = true
 
   const db = createServiceClient()
-  let q = db
+  const { data } = await db
     .from("purchasing_day_reports")
     .select("id, report_date, author_id, author_name, body, analysis, status, applied_updates, applied_at, created_at")
     .order("created_at", { ascending: false })
     .limit(20)
-  if (!canApply && !isOwner) q = q.eq("author_id", (await requireSession()).userId)
-  const { data } = await q
   const reports = (data ?? []) as ReportRow[]
 
   const partIds = new Set<string>()

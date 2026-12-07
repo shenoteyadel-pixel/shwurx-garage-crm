@@ -69,18 +69,32 @@ export async function getInvoiceBlockers(jobId: string): Promise<string[]> {
         : "The customer has not approved the quotation yet.",
     )
   } else {
-    const items = (((latest.snapshot ?? {}) as { items?: SnapItem[] }).items ?? []).filter((i) => i.kind === "labor")
-    if (items.length) {
+    // Add-on approvals (e.g. an extra part) often carry no labour, so labour
+    // is checked across every approved request for the job, not just the latest.
+    const approved = (requests ?? []).filter((r) => r.status === "approved" || r.status === "partial")
+    const labour = approved.flatMap((r) =>
+      (((r.snapshot ?? {}) as { items?: SnapItem[] }).items ?? [])
+        .filter((i) => i.kind === "labor")
+        .map((i) => ({ requestId: r.id as string, key: i.key })),
+    )
+    if (!labour.length) {
+      blockers.push("The approved quotation has no labour line.")
+    } else {
       const { data: decisions } = await db
         .from("approval_item_decisions")
-        .select("item_key, decision")
-        .eq("approval_request_id", latest.id)
-      const rejected = new Set((decisions ?? []).filter((d) => d.decision === "rejected").map((d) => d.item_key))
-      if (items.every((i) => i.key && rejected.has(i.key))) {
+        .select("approval_request_id, item_key, decision")
+        .in(
+          "approval_request_id",
+          approved.map((r) => r.id),
+        )
+      const rejected = new Set(
+        (decisions ?? [])
+          .filter((d) => d.decision === "rejected")
+          .map((d) => `${d.approval_request_id}:${d.item_key}`),
+      )
+      if (labour.every((i) => i.key && rejected.has(`${i.requestId}:${i.key}`))) {
         blockers.push("No labour on the quotation was approved by the customer.")
       }
-    } else {
-      blockers.push("The approved quotation has no labour line.")
     }
   }
 

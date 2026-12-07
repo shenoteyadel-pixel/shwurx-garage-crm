@@ -1333,6 +1333,7 @@ export async function deletePart(partId: string, jobId: string) {
     .from("parts_requests")
     .update({ deleted_at: new Date().toISOString(), deleted_by: ctx.userId })
     .eq("id", partId)
+    .eq("job_id", jobId)
   await logAction(ctx, "part_archived", "job", jobId, { partId })
   revalidatePath(`/jobs/${jobId}`)
   revalidatePath("/parts")

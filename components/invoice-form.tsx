@@ -386,6 +386,13 @@ export function InvoiceForm({
               ))}
             </ul>
           )}
+          {!!formError.blockers?.length && jobId && (
+            <div className="flex justify-start">
+              <Button variant="outline" onClick={() => router.push(`/jobs/${jobId}`)}>
+                Open job card to fix
+              </Button>
+            </div>
+          )}
           {!!formError.blockers?.length &&
             (formError.canOverride ? (
               <div className="flex flex-col gap-2 border-t border-destructive/30 pt-3">

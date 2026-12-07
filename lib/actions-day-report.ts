@@ -15,7 +15,7 @@ import {
 
 export type DayReportState = { ok: boolean; error?: string; message?: string }
 
-const WRITE_PERMS = ["purchase_orders.manage", "parts.view"] as const
+const WRITE_PERMS = ["purchase_orders.manage", "parts.manage"] as const
 const APPLY_PERMS = ["purchase_orders.manage", "parts.manage"] as const
 
 export async function submitDayReport(_prev: DayReportState, formData: FormData): Promise<DayReportState> {

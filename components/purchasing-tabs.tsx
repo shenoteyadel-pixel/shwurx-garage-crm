@@ -18,7 +18,7 @@ const TABS: Tab[] = [
   { href: "/purchasing/payments", label: "Payments", anyOf: ["purchase_orders.manage"] },
   { href: "/purchasing/expenses", label: "Car Expenses", anyOf: ["purchase_orders.manage", "costs.view"] },
   { href: "/purchasing/general-expenses", label: "General Expenses", anyOf: ["purchase_orders.manage", "expenses.manage"] },
-  { href: "/purchasing/day-report", label: "Day Report", anyOf: ["purchase_orders.manage", "parts.view"] },
+  { href: "/purchasing/day-report", label: "Day Report", anyOf: ["purchase_orders.manage", "parts.manage"] },
   { href: "/suppliers", label: "Suppliers", anyOf: ["parts.view", "suppliers.view"] },
 ]
 

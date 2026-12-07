@@ -100,7 +100,9 @@ export async function getInvoiceBlockers(jobId: string): Promise<string[]> {
   if (pending.length) {
     const names = pending.slice(0, 3).map((p) => p.part_name || "Part").join(", ")
     const more = pending.length > 3 ? ` and ${pending.length - 3} more` : ""
-    blockers.push(`${pending.length} part(s) are not received yet: ${names}${more}.`)
+    blockers.push(
+      `${pending.length} part(s) are not received yet: ${names}${more}. If one of these is a service (like an inspection) and not a part to buy, remove it from Parts on the job card.`,
+    )
   }
 
   return blockers

@@ -90,7 +90,10 @@ export default async function TaskWorkspace({ params }: { params: Promise<{ id: 
   const isManager = ctxCan(ctx, "jobs.assign")
   const canWork = isAssignee || isManager
   const locked = !canWork || status === "qc_approved" || (!isManager && status === "qc_pending")
-  const canQc = ctxCan(ctx, "jobs.qc_approve") && !isAssignee && status === "qc_pending"
+  const canQc =
+    (ctxCan(ctx, "jobs.qc_approve") || ctx.role === "service_advisor" || ctx.role === "master_technician") &&
+    !isAssignee &&
+    status === "qc_pending"
   const plate = [job.plate_emirate, job.plate_code, job.plate_number].filter(Boolean).join(" ")
 
   return (
@@ -152,6 +155,13 @@ export default async function TaskWorkspace({ params }: { params: Promise<{ id: 
             <p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm text-red-200">
               <span className="font-medium">Rework required ({nameOf(task.qc_by)}): </span>
               {task.qc_note}
+            </p>
+          )}
+          {status === "qc_approved" && task.qc_by && (
+            <p className="rounded-lg bg-emerald-500/10 p-3 text-sm text-emerald-200">
+              <span className="font-medium">QC approved by {nameOf(task.qc_by)}</span>
+              {task.qc_at ? ` · ${new Date(task.qc_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}` : ""}
+              {task.qc_note ? ` — ${task.qc_note}` : ""}
             </p>
           )}
         </header>

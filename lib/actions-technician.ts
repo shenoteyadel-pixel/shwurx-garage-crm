@@ -312,7 +312,10 @@ export async function submitTaskForQc(taskId: string): Promise<Result> {
 
 export async function decideTaskQc(taskId: string, approve: boolean, note: string): Promise<Result> {
   try {
-    const ctx = await requirePermission("jobs.qc_approve")
+    const ctx = await requireSession()
+    if (!ctxCan(ctx, "jobs.qc_approve") && ctx.role !== "service_advisor" && ctx.role !== "master_technician") {
+      return { ok: false, error: "Only a Service Advisor or Master Technician can QC this task." }
+    }
     const cleanNote = note.trim().slice(0, 2000)
     if (!approve && !cleanNote) return { ok: false, error: "Explain what needs rework." }
     // Service client: a Master Technician reviews teammates' tasks, which RLS hides from them.
@@ -331,9 +334,6 @@ export async function decideTaskQc(taskId: string, approve: boolean, note: strin
         jobs: { master_technician_id: string | null; stage: string; job_number: string | null }
       }>()
     if (!task) return { ok: false, error: "Task not found." }
-    if (!ctxCan(ctx, "jobs.view_all") && task.jobs.master_technician_id !== ctx.userId) {
-      return { ok: false, error: "Only this job's Master Technician or a workshop manager can QC this task." }
-    }
     if (task.technician_id === ctx.userId) return { ok: false, error: "You cannot QC your own work." }
     if (task.status !== "qc_pending" && task.status !== "repair_completed") {
       return { ok: false, error: "This task is not waiting for QC." }
@@ -343,6 +343,8 @@ export async function decideTaskQc(taskId: string, approve: boolean, note: strin
       .update({
         status: approve ? "qc_approved" : "qc_rejected",
         qc_note: cleanNote || null,
+        qc_by: ctx.userId,
+        qc_at: new Date().toISOString(),
         timer_started_at: null,
         ...(approve ? {} : { rework_count: (task.rework_count ?? 0) + 1 }),
       })

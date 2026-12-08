@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { departmentCommission, targetCommission, type TargetKind, type TargetLine } from "@/lib/salary-statement"
 import { classifyLabour } from "@/lib/labour-report"
+import { applyMonthTargets } from "@/lib/target-months"
 
 type Acc = { total: number; count: number }
 
@@ -223,9 +224,12 @@ export async function loadTargetProgress(
   const to = `${month}-${String(new Date(y, mo, 0).getDate()).padStart(2, "0")}`
   const next = mo === 12 ? `${y + 1}-01-01` : `${y}-${String(mo + 1).padStart(2, "0")}-01`
 
-  let targetsQ = svc.from("staff_targets").select("user_id, kind, monthly_target, commission_percent").or("monthly_target.gt.0,kind.eq.department")
+  let targetsQ = svc.from("staff_targets").select("user_id, kind, monthly_target, commission_percent").neq("kind", "addon")
   if (userId) targetsQ = targetsQ.eq("user_id", userId)
-  const { data: targetRows } = await targetsQ
+  const { data: baseRows } = await targetsQ
+  const targetRows = (await applyMonthTargets(svc, baseRows ?? [], month)).filter(
+    (t) => t.kind === "department" || Number(t.monthly_target) > 0,
+  )
   const result = new Map<string, TargetLine[]>()
   if (!targetRows?.length) return result
 

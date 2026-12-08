@@ -21,6 +21,8 @@ export interface AttendanceSettings {
   late_deduction_enabled: boolean
   late_fee_per_hour: number
   late_fee_under_half: number
+  /** Per-employee override (user id -> HH:MM): late minutes are counted from this time instead of shift start + grace. */
+  attendance_late_after: Record<string, string>
 }
 
 export type PayrollBasis = "30" | "calendar" | "working"
@@ -99,6 +101,7 @@ export const DEFAULT_ATTENDANCE_SETTINGS: AttendanceSettings = {
   late_deduction_enabled: true,
   late_fee_per_hour: 100,
   late_fee_under_half: 50,
+  attendance_late_after: {},
 }
 
 export const RECORD_COLUMNS =
@@ -168,8 +171,10 @@ export function workedMinutes(r: Pick<AttendanceRecord, "check_in_at" | "check_o
   return Math.max(0, (end.getTime() - new Date(r.check_in_at).getTime()) / 60000 - (r.break_minutes || 0))
 }
 
-export function lateMinutesFor(checkInIso: string | null, s: AttendanceSettings): number {
+export function lateMinutesFor(checkInIso: string | null, s: AttendanceSettings, userId?: string): number {
   if (!checkInIso) return 0
+  const lateAfter = userId ? s.attendance_late_after?.[userId] : undefined
+  if (lateAfter) return Math.max(0, localMinutes(new Date(checkInIso)) - hhmmToMinutes(lateAfter))
   const diff = localMinutes(new Date(checkInIso)) - hhmmToMinutes(s.shift_start)
   return diff > s.attendance_grace_minutes ? diff : 0
 }
@@ -250,7 +255,7 @@ export function buildSummaries(
       else if (r.status === "off") continue
       else if (r.check_in_at) {
         sum.present++
-        const late = lateMinutesFor(r.check_in_at, s)
+        const late = lateMinutesFor(r.check_in_at, s, st.id)
         if (late > 0 || r.status === "late") {
           sum.late++
           sum.lateMinutes += late
@@ -319,7 +324,7 @@ export async function loadAttendanceSettings(supabase: SupabaseClient): Promise<
   const { data } = await supabase
     .from("settings")
     .select(
-      "shift_start, shift_end, attendance_grace_minutes, attendance_off_days, workshop_lat, workshop_lng, geofence_radius_m, attendance_require_location, max_gps_accuracy_m, attendance_start_date, payroll_day_basis, absence_deduction_days, late_deduction_enabled, late_fee_per_hour, late_fee_under_half",
+      "shift_start, shift_end, attendance_grace_minutes, attendance_off_days, workshop_lat, workshop_lng, geofence_radius_m, attendance_require_location, max_gps_accuracy_m, attendance_start_date, payroll_day_basis, absence_deduction_days, late_deduction_enabled, late_fee_per_hour, late_fee_under_half, attendance_late_after",
     )
     .eq("id", 1)
     .maybeSingle()
@@ -332,6 +337,7 @@ export async function loadAttendanceSettings(supabase: SupabaseClient): Promise<
     shift_start: String(data.shift_start ?? "08:00").slice(0, 5),
     shift_end: String(data.shift_end ?? "18:00").slice(0, 5),
     attendance_off_days: data.attendance_off_days ?? [],
+    attendance_late_after: (data.attendance_late_after as Record<string, string> | null) ?? {},
     absence_deduction_days: Number(data.absence_deduction_days ?? 1),
     attendance_start_date: String(data.attendance_start_date ?? DEFAULT_ATTENDANCE_SETTINGS.attendance_start_date),
   }

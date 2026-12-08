@@ -505,7 +505,7 @@ function TodayBoard({ staff, todayRecords, settings, today }: Parameters<typeof 
   const byUser = new Map(todayRecords.map((r) => [r.user_id, r]))
   const isOffDay = settings.attendance_off_days.includes(new Date(`${today}T12:00:00+04:00`).getUTCDay())
   const onShift = todayRecords.filter((r) => r.check_in_at && !r.check_out_at).length
-  const late = todayRecords.filter((r) => lateMinutesFor(r.check_in_at, settings) > 0).length
+  const late = todayRecords.filter((r) => lateMinutesFor(r.check_in_at, settings, r.user_id) > 0).length
   const notIn = staff.filter((s) => !byUser.get(s.id)).length
 
   return (
@@ -538,7 +538,7 @@ function TodayBoard({ staff, todayRecords, settings, today }: Parameters<typeof 
           <tbody>
             {staff.map((s) => {
               const r = byUser.get(s.id)
-              const lateMin = lateMinutesFor(r?.check_in_at ?? null, settings)
+              const lateMin = lateMinutesFor(r?.check_in_at ?? null, settings, s.id)
               const status = !r
                 ? "not_in"
                 : ["leave", "sick", "off", "absent"].includes(r.status)
@@ -1087,7 +1087,7 @@ function RecordRows({
         </thead>
         <tbody>
           {records.map((r) => {
-            const late = lateMinutesFor(r.check_in_at, settings)
+            const late = lateMinutesFor(r.check_in_at, settings, r.user_id)
             return (
               <tr key={r.id} className="border-t border-border">
                 <td className="py-2 tabular-nums">

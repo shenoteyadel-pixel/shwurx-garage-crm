@@ -203,7 +203,7 @@ export async function buildAttendancePdf(opts: {
         formatTime(r.check_out_at) + manual,
         r.break_minutes ? `${r.break_minutes}m` : "",
         r.check_in_at && r.check_out_at ? formatDuration(workedMinutes(r)) : r.check_in_at ? "open" : "",
-        lateMinutesFor(r.check_in_at, opts.settings) ? `${lateMinutesFor(r.check_in_at, opts.settings)}m` : "",
+        lateMinutesFor(r.check_in_at, opts.settings, r.user_id) ? `${lateMinutesFor(r.check_in_at, opts.settings, r.user_id)}m` : "",
         r.edit_reason || [r.check_in_note, r.check_out_note].filter(Boolean).join(" / "),
       ]
     }),
@@ -228,7 +228,7 @@ export function downloadAttendanceCsv(month: string, records: AttendanceRecord[]
         formatTime(r.check_out_at),
         r.break_minutes,
         r.check_out_at ? Math.round(workedMinutes(r)) : "",
-        lateMinutesFor(r.check_in_at, settings),
+        lateMinutesFor(r.check_in_at, settings, r.user_id),
         r.source,
         r.check_in_distance_m ?? "",
         r.check_out_distance_m ?? "",

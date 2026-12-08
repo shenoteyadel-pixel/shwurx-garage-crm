@@ -61,7 +61,7 @@ export async function buildDailyReport(svc: SupabaseClient, date: string, now = 
     else if (r.status === "leave" || r.status === "sick" || r.status === "off" || r.status === "absent") status = r.status
     else if (!r.check_in_at) status = dayOver ? "absent" : "not_in"
     else {
-      late = lateMinutesFor(r.check_in_at, settings)
+      late = lateMinutesFor(r.check_in_at, settings, st.id)
       status = late > 0 || r.status === "late" ? "late" : "on_time"
     }
     if (isOffDay && status === "not_in") status = "off"

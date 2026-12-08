@@ -113,7 +113,7 @@ export async function checkIn(coords: Coords, note?: string, faceId?: Authentica
   }
 
   const iso = now.toISOString()
-  const late = lateMinutesFor(iso, settings)
+  const late = lateMinutesFor(iso, settings, ctx.userId)
   const row = {
     user_id: ctx.userId,
     work_date: today,

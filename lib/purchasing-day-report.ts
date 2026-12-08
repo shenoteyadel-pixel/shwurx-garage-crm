@@ -3,6 +3,16 @@ import { generateObject } from "ai"
 import { z } from "zod"
 import type { createServiceClient } from "@/lib/supabase/server"
 
+const DAY_REPORT_BACKDATE_DAYS = 60
+
+export function dayReportDateRange() {
+  const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dubai" })
+  const today = fmt.format(new Date())
+  const min = new Date(`${today}T00:00:00Z`)
+  min.setUTCDate(min.getUTCDate() - DAY_REPORT_BACKDATE_DAYS)
+  return { today, minDate: min.toISOString().slice(0, 10) }
+}
+
 type Db = ReturnType<typeof createServiceClient>
 
 const AI_MODEL = "google/gemini-2.5-flash"

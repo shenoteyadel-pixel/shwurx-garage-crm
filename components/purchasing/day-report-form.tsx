@@ -1,13 +1,13 @@
 "use client"
 
 import { useActionState, useEffect, useRef } from "react"
-import { Button, Textarea } from "@/components/ui"
+import { Button, Input, Textarea } from "@/components/ui"
 import { submitDayReport, type DayReportState } from "@/lib/actions-day-report"
 import { Sparkles } from "lucide-react"
 
 const initial: DayReportState = { ok: false }
 
-export function DayReportForm() {
+export function DayReportForm({ today, minDate }: { today: string; minDate: string }) {
   const [state, action, pending] = useActionState(submitDayReport, initial)
   const formRef = useRef<HTMLFormElement>(null)
 
@@ -17,8 +17,23 @@ export function DayReportForm() {
 
   return (
     <form ref={formRef} action={action} className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1.5 sm:max-w-xs">
+        <label htmlFor="day-report-date" className="text-sm font-medium">
+          Report date
+        </label>
+        <Input
+          id="day-report-date"
+          name="reportDate"
+          type="date"
+          required
+          defaultValue={today}
+          min={minDate}
+          max={today}
+        />
+        <p className="text-xs text-muted-foreground">Missed a day? Pick that date and write the report for it.</p>
+      </div>
       <label htmlFor="day-report-body" className="text-sm font-medium">
-        Your conclusion for today
+        Your conclusion for this day
       </label>
       <Textarea
         id="day-report-body"

@@ -4,7 +4,7 @@ import { AppShell } from "@/components/app-shell"
 import { PurchasingTabs } from "@/components/purchasing-tabs"
 import { Card } from "@/components/ui"
 import { createServiceClient } from "@/lib/supabase/server"
-import { analysisSchema, MIN_APPLY_CONFIDENCE } from "@/lib/purchasing-day-report"
+import { analysisSchema, dayReportDateRange, MIN_APPLY_CONFIDENCE } from "@/lib/purchasing-day-report"
 import { DayReportForm } from "@/components/purchasing/day-report-form"
 import { DayReportApply, type SuggestionRow } from "@/components/purchasing/day-report-apply"
 import { formatDate } from "@/lib/utils"
@@ -34,6 +34,7 @@ export default async function DayReportPage() {
   const { data } = await db
     .from("purchasing_day_reports")
     .select("id, report_date, author_id, author_name, body, analysis, status, applied_updates, applied_at, created_at")
+    .order("report_date", { ascending: false })
     .order("created_at", { ascending: false })
     .limit(20)
   const reports = (data ?? []) as ReportRow[]
@@ -74,7 +75,7 @@ export default async function DayReportPage() {
         </header>
 
         <Card className="mb-8 p-4">
-          <DayReportForm />
+          <DayReportForm {...dayReportDateRange()} />
         </Card>
 
         <h2 className="mb-3 text-lg font-semibold">Recent reports</h2>
@@ -140,7 +141,16 @@ function ReportCard({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-4">
         <div className="flex flex-col">
           <span className="font-medium">{report.author_name ?? "Purchaser"}</span>
-          <span className="text-xs text-muted-foreground">{formatDate(report.created_at)}</span>
+          <span className="text-xs text-muted-foreground">
+            Report for{" "}
+            {new Date(`${report.report_date}T00:00:00Z`).toLocaleDateString("en-GB", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+              timeZone: "UTC",
+            })}
+            {report.report_date !== report.created_at.slice(0, 10) && ` · added ${formatDate(report.created_at)}`}
+          </span>
         </div>
         <span className="rounded-full border border-border px-2.5 py-0.5 text-xs text-muted-foreground">{statusChip}</span>
       </div>

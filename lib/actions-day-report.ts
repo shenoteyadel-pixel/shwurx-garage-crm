@@ -10,6 +10,7 @@ import {
   analysisSchema,
   loadOpenParts,
   MIN_APPLY_CONFIDENCE,
+  dayReportDateRange,
   type DayAnalysis,
 } from "@/lib/purchasing-day-report"
 
@@ -24,6 +25,14 @@ export async function submitDayReport(_prev: DayReportState, formData: FormData)
   if (body.length < 5) return { ok: false, error: "Write a few words about your day first." }
   if (body.length > 5000) return { ok: false, error: "Keep it under 5000 characters." }
 
+  const reportDate = String(formData.get("reportDate") ?? "").trim()
+  const { today, minDate } = dayReportDateRange()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(reportDate) || Number.isNaN(Date.parse(`${reportDate}T00:00:00Z`))) {
+    return { ok: false, error: "Pick a valid report date." }
+  }
+  if (reportDate > today) return { ok: false, error: "The report date cannot be in the future." }
+  if (reportDate < minDate) return { ok: false, error: "You can only add reports for the last 60 days." }
+
   const db = createServiceClient()
   let analysis: DayAnalysis | null = null
   let status: "analyzed" | "failed" = "analyzed"
@@ -37,7 +46,7 @@ export async function submitDayReport(_prev: DayReportState, formData: FormData)
 
   const { data, error } = await db
     .from("purchasing_day_reports")
-    .insert({ author_id: ctx.userId, author_name: ctx.name, body, analysis, status })
+    .insert({ author_id: ctx.userId, author_name: ctx.name, report_date: reportDate, body, analysis, status })
     .select("id")
     .single()
   if (error) return { ok: false, error: "Could not save the report. Try again." }

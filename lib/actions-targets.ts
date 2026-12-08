@@ -7,6 +7,7 @@ import { generateObject } from "ai"
 import { z } from "zod"
 import { getShellUser } from "@/lib/shell-user"
 import { createClient, createServiceClient } from "@/lib/supabase/server"
+import { currentMonth, effectiveMonthTarget } from "@/lib/target-months"
 
 export type TargetKind = "purchase" | "sales" | "technician" | "department" | "master"
 const KINDS: TargetKind[] = ["purchase", "sales", "technician", "department", "master"]
@@ -31,73 +32,134 @@ async function currentUserId() {
   return data.user?.id ?? null
 }
 
-export async function saveStaffTarget(userId: string, kind: TargetKind, amount: number) {
-  return saveStaffTargets([{ userId, kind, amount }])
+export async function saveStaffTarget(userId: string, kind: TargetKind, amount: number, month?: string) {
+  return saveStaffTargets([{ userId, kind, amount }], month)
 }
 
-export async function saveStaffTargets(items: { userId: string; kind: TargetKind; amount: number }[]) {
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
+
+function revalidateTargets() {
+  revalidatePath("/reports/staff-targets")
+  revalidatePath("/finance/expenses")
+  revalidatePath("/me")
+}
+
+/**
+ * Saves the target for one month only. Earlier months keep their own saved target; later months
+ * without their own target follow this one. Saving the current (or a future) month also updates the default.
+ */
+export async function saveStaffTargets(items: { userId: string; kind: TargetKind; amount: number }[], month?: string) {
   const denied = await requireOwner()
   if (denied) return denied
   if (items.length === 0 || items.length > 200) return { ok: false as const, error: "Nothing to save." }
+  const forMonth = month ?? currentMonth()
+  if (!MONTH.test(forMonth)) return { ok: false as const, error: "Invalid month." }
 
   const updatedBy = await currentUserId()
   const now = new Date().toISOString()
-  const rows = []
+  const svc = createServiceClient()
+  const baseRows = []
+  const monthRows = []
   for (const i of items) {
     if (!KINDS.includes(i.kind)) return { ok: false as const, error: "Invalid target type." }
     if (!UUID.test(i.userId)) return { ok: false as const, error: "Invalid staff member." }
     const value = cleanAmount(i.amount)
     if (value === null) return { ok: false as const, error: "Enter a target between 0 and 100,000,000." }
-    rows.push({ user_id: i.userId, kind: i.kind, monthly_target: value, updated_by: updatedBy, updated_at: now })
+    const effective = await effectiveMonthTarget(svc, i.userId, i.kind, forMonth)
+    baseRows.push({ user_id: i.userId, kind: i.kind, monthly_target: value, updated_by: updatedBy, updated_at: now })
+    monthRows.push({
+      user_id: i.userId,
+      kind: i.kind,
+      month: forMonth,
+      monthly_target: value,
+      commission_percent: effective?.commission_percent ?? 0,
+      updated_by: updatedBy,
+      updated_at: now,
+    })
   }
 
-  const { error } = await createServiceClient().from("staff_targets").upsert(rows, { onConflict: "user_id,kind" })
+  const isPast = forMonth < currentMonth()
+  const { error: baseError } = await svc
+    .from("staff_targets")
+    .upsert(baseRows, { onConflict: "user_id,kind", ignoreDuplicates: isPast })
+  if (baseError) return { ok: false as const, error: baseError.message }
+  const { error } = await svc.from("staff_target_months").upsert(monthRows, { onConflict: "user_id,kind,month" })
   if (error) return { ok: false as const, error: error.message }
 
-  await logCurrent("targets.save", "user", null, { count: rows.length })
-  revalidatePath("/reports/staff-targets")
+  await logCurrent("targets.save", "user", null, { count: monthRows.length, month: forMonth })
+  revalidateTargets()
   return { ok: true as const }
 }
 
-/** Commission % paid on the amount above the target once the employee passes it. */
-export async function saveTargetCommission(userId: string, kind: TargetKind, percent: number) {
+/** Commission % paid on the amount above the target once the employee passes it, for one month. */
+export async function saveTargetCommission(userId: string, kind: TargetKind, percent: number, month?: string) {
   const denied = await requireOwner()
   if (denied) return denied
   if (!KINDS.includes(kind) || !UUID.test(userId)) return { ok: false as const, error: "Invalid target." }
+  const forMonth = month ?? currentMonth()
+  if (!MONTH.test(forMonth)) return { ok: false as const, error: "Invalid month." }
   const value = Math.round(Number(percent) * 100) / 100
   if (!Number.isFinite(value) || value < 0 || value > 100) return { ok: false as const, error: "Enter a percentage between 0 and 100." }
 
   const svc = createServiceClient()
-  const { data: existing } = await svc.from("staff_targets").select("user_id").eq("user_id", userId).eq("kind", kind).maybeSingle()
-  if (!existing) return { ok: false as const, error: "Set a target first, then the commission." }
-  const { error } = await svc
-    .from("staff_targets")
-    .update({ commission_percent: value, updated_by: await currentUserId(), updated_at: new Date().toISOString() })
-    .eq("user_id", userId)
-    .eq("kind", kind)
+  const effective = await effectiveMonthTarget(svc, userId, kind, forMonth)
+  if (!effective) return { ok: false as const, error: "Set a target first, then the commission." }
+  const updatedBy = await currentUserId()
+  const now = new Date().toISOString()
+  const { error } = await svc.from("staff_target_months").upsert(
+    {
+      user_id: userId,
+      kind,
+      month: forMonth,
+      monthly_target: effective.monthly_target,
+      commission_percent: value,
+      updated_by: updatedBy,
+      updated_at: now,
+    },
+    { onConflict: "user_id,kind,month" },
+  )
   if (error) return { ok: false as const, error: error.message }
+  if (forMonth >= currentMonth()) {
+    await svc
+      .from("staff_targets")
+      .update({ commission_percent: value, updated_by: updatedBy, updated_at: now })
+      .eq("user_id", userId)
+      .eq("kind", kind)
+  }
 
-  await logCurrent("targets.commission", "user", userId, { kind, percent: value })
-  revalidatePath("/reports/staff-targets")
-  revalidatePath("/finance/expenses")
-  revalidatePath("/me")
+  await logCurrent("targets.commission", "user", userId, { kind, percent: value, month: forMonth })
+  revalidateTargets()
   return { ok: true as const }
 }
 
-export async function removeStaffTarget(userId: string, kind: TargetKind) {
+/** Removes the target from this month onward by saving 0 for the month. Earlier months are kept. */
+export async function removeStaffTarget(userId: string, kind: TargetKind, month?: string) {
   const denied = await requireOwner()
   if (denied) return denied
   if (!KINDS.includes(kind) || !UUID.test(userId)) return { ok: false as const, error: "Invalid target." }
+  const forMonth = month ?? currentMonth()
+  if (!MONTH.test(forMonth)) return { ok: false as const, error: "Invalid month." }
 
-  const { error } = await createServiceClient().from("staff_targets").delete().eq("user_id", userId).eq("kind", kind)
+  const svc = createServiceClient()
+  const now = new Date().toISOString()
+  const updatedBy = await currentUserId()
+  const { error } = await svc.from("staff_target_months").upsert(
+    { user_id: userId, kind, month: forMonth, monthly_target: 0, commission_percent: 0, updated_by: updatedBy, updated_at: now },
+    { onConflict: "user_id,kind,month" },
+  )
   if (error) return { ok: false as const, error: error.message }
+  if (forMonth >= currentMonth()) {
+    await svc
+      .from("staff_targets")
+      .update({ monthly_target: 0, updated_by: updatedBy, updated_at: now })
+      .eq("user_id", userId)
+      .eq("kind", kind)
+  }
 
-  await logCurrent("targets.remove", "user", userId, { kind })
-  revalidatePath("/reports/staff-targets")
+  await logCurrent("targets.remove", "user", userId, { kind, month: forMonth })
+  revalidateTargets()
   return { ok: true as const }
 }
-
-const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 
 export async function saveWorkshopTarget(month: string, amount: number) {
   const denied = await requireOwner()

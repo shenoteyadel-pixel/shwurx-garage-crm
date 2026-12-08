@@ -165,6 +165,7 @@ export function StaffTargetsClient({
       </Card>
 
       <TargetSection
+        month={month}
         kind="purchase"
         title="Purchasers"
         subtitle={`Confirmed supplier invoices captured in ${monthLabel(month)}`}
@@ -175,6 +176,7 @@ export function StaffTargetsClient({
         suggestions={current?.map.purchase}
       />
       <TargetSection
+        month={month}
         kind="sales"
         title="Service Advisors"
         subtitle={`Customer invoices (excluding cancelled) on their job cards in ${monthLabel(month)}`}
@@ -185,6 +187,7 @@ export function StaffTargetsClient({
         suggestions={current?.map.sales}
       />
       <TargetSection
+        month={month}
         kind="technician"
         title="Technicians"
         subtitle={`Customer invoices (excluding cancelled) for jobs they worked on in ${monthLabel(month)}`}
@@ -195,6 +198,7 @@ export function StaffTargetsClient({
         suggestions={current?.map.technician}
       />
       <TargetSection
+        month={month}
         kind="master"
         title="Master Technician"
         subtitle={`Labour (excl. VAT, electrical & programming) from the whole technician team in ${monthLabel(month)}, minus labour on cars that came back. Commission % is paid on labour above the target.`}
@@ -204,6 +208,7 @@ export function StaffTargetsClient({
         staff={staff}
       />
       <TargetSection
+        month={month}
         kind="department"
         title="Electrical & Programming Section"
         subtitle={`All programming and electrical labour on customer invoices in ${monthLabel(month)}. Commission % applies to programming work only.`}
@@ -217,6 +222,7 @@ export function StaffTargetsClient({
 }
 
 function TargetSection({
+  month,
   kind,
   title,
   subtitle,
@@ -226,6 +232,7 @@ function TargetSection({
   staff,
   suggestions,
 }: {
+  month: string
   kind: TargetKind
   title: string
   subtitle: string
@@ -272,6 +279,7 @@ function TargetSection({
     startApply(async () => {
       const res = await saveStaffTargets(
         toApply.map((r) => ({ userId: r.userId, kind, amount: suggestions[r.userId].target })),
+        month,
       )
       if (!res.ok) return setApplyError(res.error)
       router.refresh()
@@ -324,6 +332,7 @@ function TargetSection({
                 <Row
                   key={`${r.userId}-${r.target}`}
                   row={r}
+                  month={month}
                   kind={kind}
                   showSuggestion={!!suggestions}
                   suggestion={suggestions?.[r.userId]}
@@ -358,7 +367,7 @@ function TargetSection({
   )
 }
 
-function CommissionInput({ row, kind }: { row: TargetRow; kind: TargetKind }) {
+function CommissionInput({ row, kind, month }: { row: TargetRow; kind: TargetKind; month: string }) {
   const router = useRouter()
   const [value, setValue] = useState(row.commission ? String(row.commission) : "")
   const [status, setStatus] = useState<"idle" | "saved" | "error">("idle")
@@ -372,7 +381,7 @@ function CommissionInput({ row, kind }: { row: TargetRow; kind: TargetKind }) {
     if (next === row.commission) return
     setError(null)
     start(async () => {
-      const res = await saveTargetCommission(row.userId, kind, next)
+      const res = await saveTargetCommission(row.userId, kind, next, month)
       if (!res.ok) {
         setStatus("error")
         setError(res.error)
@@ -426,11 +435,13 @@ function CommissionInput({ row, kind }: { row: TargetRow; kind: TargetKind }) {
 
 function Row({
   row,
+  month,
   kind,
   showSuggestion,
   suggestion,
 }: {
   row: TargetRow
+  month: string
   kind: TargetKind
   showSuggestion: boolean
   suggestion?: TargetSuggestion
@@ -456,12 +467,12 @@ function Row({
     })
   }
 
-  const save = () => run(() => saveStaffTarget(row.userId, kind, Number(value || 0)))
+  const save = () => run(() => saveStaffTarget(row.userId, kind, Number(value || 0), month))
 
   function remove() {
     if (!confirm(`Remove the target for ${row.name}?`)) return
     setValue("")
-    run(() => removeStaffTarget(row.userId, kind))
+    run(() => removeStaffTarget(row.userId, kind, month))
   }
 
   const peak = suggestion ? Math.max(1, ...suggestion.history.map((h) => h.total)) : 1
@@ -528,7 +539,7 @@ function Row({
         {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
       </td>
       <td className="px-4 py-3">
-        <CommissionInput row={row} kind={kind} />
+        <CommissionInput row={row} kind={kind} month={month} />
       </td>
       {showSuggestion && (
         <td className="px-4 py-3">

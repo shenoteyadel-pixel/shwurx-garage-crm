@@ -6,6 +6,7 @@ import { StaffTargetsClient, type TargetRow } from "@/components/staff-targets-c
 import type { TargetKind } from "@/lib/actions-targets"
 import { loadComebackDeductions, loadMasterWork, loadSectionWork } from "@/lib/target-progress"
 import { departmentCommission, targetCommission } from "@/lib/salary-statement"
+import { applyMonthTargets } from "@/lib/target-months"
 
 export const metadata = { title: "Staff Targets · SHWURX Auto Service Center" }
 
@@ -110,7 +111,12 @@ export default async function StaffTargetsPage({ searchParams }: { searchParams:
     department: new Map(),
     master: new Map(),
   }
-  for (const t of targetsRes.data ?? []) {
+  const monthTargets = await applyMonthTargets(
+    svc,
+    (targetsRes.data ?? []).filter((t) => t.kind !== "addon"),
+    month,
+  )
+  for (const t of monthTargets) {
     targets[t.kind as TargetKind]?.set(t.user_id, Number(t.monthly_target) || 0)
     commissions[t.kind as TargetKind]?.set(t.user_id, Number(t.commission_percent) || 0)
   }

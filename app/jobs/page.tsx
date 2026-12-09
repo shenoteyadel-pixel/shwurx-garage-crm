@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server"
 import { AppShell } from "@/components/app-shell"
 import { JobCard, type JobCardData } from "@/components/job-card"
 import { STAGES } from "@/lib/constants"
+import { canViewCustomerContact } from "@/lib/rbac/visibility"
 import { cn } from "@/lib/utils"
 import { DeletedJobsView } from "@/components/deleted-jobs/deleted-jobs-view"
 import type { DeletedJobFilters } from "@/lib/job-recovery"
@@ -33,12 +34,19 @@ export default async function JobsPage({
     .order("updated_at", { ascending: false })
 
   if (stage) query = query.eq("stage", stage)
-  if (q) query = query.or(`customer_name.ilike.%${q}%,plate_number.ilike.%${q}%,job_number.ilike.%${q}%`)
+  const showContact = canViewCustomerContact(profile?.role)
+  if (q) {
+    query = showContact
+      ? query.or(`customer_name.ilike.%${q}%,plate_number.ilike.%${q}%,job_number.ilike.%${q}%`)
+      : query.or(`plate_number.ilike.%${q}%,job_number.ilike.%${q}%`)
+  }
 
   const { data: jobs } = await query
 
   const cards: JobCardData[] = (jobs ?? []).map((j: any) => ({
     ...j,
+    customer_name: showContact ? j.customer_name : "",
+    customer_mobile: showContact ? j.customer_mobile : "",
     // Explicit cover only — a parts/document photo can never become the card image.
     cover: null,
   }))
@@ -55,7 +63,7 @@ export default async function JobsPage({
           <input
             name="q"
             defaultValue={q}
-            placeholder="Search customer, plate, job #"
+            placeholder={showContact ? "Search customer, plate, job #" : "Search plate, job #"}
             className="h-10 w-56 rounded-lg border border-input bg-background/60 px-3 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </form>

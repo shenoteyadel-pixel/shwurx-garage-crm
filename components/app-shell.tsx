@@ -170,6 +170,42 @@ const NAV_GROUPS = [
   },
 ] as const
 
+// Front-line roles get a short, fixed menu with only their own daily pages, so
+// they are not confused by tools they never use. Their permissions still guard
+// every page on the server; this only keeps the menu simple.
+const PURCHASER_MENU = [
+  "/parts",
+  "/purchasing",
+  "/purchasing/invoices",
+  "/purchasing/day-report",
+  "/inventory",
+  "/suppliers",
+  "/jobs",
+  "/attendance",
+  "/me",
+]
+const ROLE_MENUS: Record<string, readonly string[]> = {
+  technician: ["/technician", "/jobs", "/attendance", "/me"],
+  service_advisor: [
+    "/jobs",
+    "/flow",
+    "/appointments",
+    "/customers",
+    "/leads",
+    "/invoices",
+    "/loyalty/cards",
+    "/insurance/claims",
+    "/contracts",
+    "/gate-pass",
+    "/attendance",
+    "/me",
+    "/my-addon-sales",
+  ],
+  parts: PURCHASER_MENU,
+  parts_manager: PURCHASER_MENU,
+  parts_staff: ["/parts", "/inventory", "/jobs", "/attendance", "/me"],
+}
+
 export function AppShell({
   children,
   user,
@@ -197,9 +233,10 @@ export function AppShell({
 
   // Keep only groups (and items) the current user may see; drop empty groups so
   // no heading renders without links beneath it.
+  const roleMenu = ROLE_MENUS[user.role]
   const visibleGroups = NAV_GROUPS.map((group) => ({
     label: group.label,
-    items: group.items.filter((item) => canSee(item as NavRule)),
+    items: group.items.filter((item) => (roleMenu ? roleMenu.includes(item.href) : canSee(item as NavRule))),
   })).filter((group) => group.items.length > 0)
 
   // The active item is the one whose href is the longest prefix of the current

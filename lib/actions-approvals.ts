@@ -95,7 +95,7 @@ async function buildQuotationSnapshot(
   const { data: quotation } = await svc
     .from("quotations")
     .select(
-      "id, vat_rate, vat_inclusive, quotation_items(kind, name, part_number, detail, description, quantity, unit_price, labour_hours, labour_rate, discount, category, recommendation, sort_order, lead_time_days)",
+      "id, vat_rate, vat_inclusive, quotation_items(kind, name, part_number, detail, description, quantity, unit_price, labour_hours, labour_rate, discount, category, recommendation, sort_order, lead_time_days, addon_type)",
     )
     .eq("job_id", jobId)
     .order("created_at", { ascending: false })
@@ -103,7 +103,8 @@ async function buildQuotationSnapshot(
     .maybeSingle()
 
   if (!quotation) return null
-  const rawItems = [...((quotation.quotation_items as any[]) ?? [])].sort(
+  // Wash / pickup / delivery add-ons go straight to the final bill, not the customer quote.
+  const rawItems = [...((quotation.quotation_items as any[]) ?? [])].filter((i) => !i.addon_type).sort(
     (a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0),
   )
   if (!rawItems.length) return null

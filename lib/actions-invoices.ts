@@ -1,6 +1,7 @@
 "use server"
 
 import { bestPartMatch, partDocLink } from "@/lib/part-match"
+import { findExistingInventoryItem } from "@/lib/inventory-match"
 import { receiveQuotedPartsForInvoice } from "@/lib/parts-receive"
 import { notifyJobAdvisor, notifyJobTechnicians } from "@/lib/job-notify"
 import { logCurrent } from "@/lib/rbac/context"
@@ -1383,8 +1384,16 @@ async function applyConfirm(
     let itemId = it.inventory_item_id as string | null
     let crmPartId: string | null = null
     let oemNumber = (it.oem_part_number as string | null)?.trim() || null
-    const created = !itemId
     const jobId = (it.job_id as string | null) ?? null
+    // Same part number (or same name with no number) already in stock: top up
+    // that row instead of creating a duplicate.
+    if (!itemId && it.match_status !== "expense") {
+      itemId = await findExistingInventoryItem(supabase, {
+        name: it.description,
+        numbers: [it.oem_part_number, it.supplier_part_number, it.sku],
+      })
+    }
+    const created = !itemId
 
     // Non-part lines (labour, towing, sublet, fees…) never touch stock. When a
     // car is chosen they post to that job's Car Expenses; otherwise they stay on

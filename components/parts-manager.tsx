@@ -6,7 +6,8 @@ import { sendPartsAsAdditionalWork } from "@/lib/actions-approvals"
 import { Button, Card, Input, Select } from "@/components/ui"
 import { PART_STATUSES } from "@/lib/constants"
 import { formatCurrency, cn } from "@/lib/utils"
-import { Plus, Trash2, Package, FileUp, Loader2, Undo2 } from "lucide-react"
+import { Plus, Trash2, Package, FileUp, Loader2, Undo2, Boxes } from "lucide-react"
+import { StockPartPicker, type StockOption } from "@/components/stock-part-picker"
 import { PartConditionFields, PartConditionTag } from "@/components/part-condition-fields"
 
 type Part = {
@@ -59,12 +60,15 @@ export function PartsManager({
   jobId,
   parts,
   locked = false,
+  stockItems = [],
 }: {
   jobId: string
   parts: Part[]
   locked?: boolean
+  stockItems?: StockOption[]
 }) {
   const [adding, setAdding] = React.useState(false)
+  const [pickingStock, setPickingStock] = React.useState(false)
   const [sending, setSending] = React.useState(false)
   const [feedback, setFeedback] = React.useState<{ tone: "error" | "ok"; text: string } | null>(null)
 
@@ -126,7 +130,28 @@ export function PartsManager({
               Send to quotation
             </Button>
           )}
-          <Button type="button" variant="outline" size="sm" onClick={() => setAdding((a) => !a)}>
+          {!locked && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setPickingStock((s) => !s)
+                setAdding(false)
+              }}
+            >
+              <Boxes className="h-3.5 w-3.5" /> From stock
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setAdding((a) => !a)
+              setPickingStock(false)
+            }}
+          >
             <Plus className="h-3.5 w-3.5" /> Add part
           </Button>
         </div>
@@ -143,6 +168,17 @@ export function PartsManager({
         >
           {feedback.text}
         </p>
+      )}
+
+      {pickingStock && (
+        <StockPartPicker
+          jobId={jobId}
+          items={stockItems}
+          onDone={(text) => {
+            setPickingStock(false)
+            setFeedback({ tone: "ok", text })
+          }}
+        />
       )}
 
       {adding && (

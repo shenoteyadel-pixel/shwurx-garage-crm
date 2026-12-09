@@ -22,7 +22,7 @@ export default async function QuotationPrintPage({ params }: { params: Promise<{
   const { data: quotation } = await supabase
     .from("quotations")
     .select(
-      "id, vat_rate, description, parts_total, labor_total, discount_total, subtotal, vat_amount, total, created_at, quotation_items(kind, name, part_number, detail, description, quantity, unit_price, labour_hours, labour_rate, labor, discount, vat, line_total, part_condition, warranty_days)",
+      "id, vat_rate, description, parts_total, labor_total, discount_total, subtotal, vat_amount, total, created_at, quotation_items(kind, name, part_number, detail, description, quantity, unit_price, labour_hours, labour_rate, labor, discount, vat, line_total, part_condition, warranty_days, addon_type)",
     )
     .eq("job_id", id)
     .order("created_at", { ascending: false })
@@ -61,7 +61,22 @@ export default async function QuotationPrintPage({ params }: { params: Promise<{
   const approval =
     (approvals ?? []).find((a) => a.quotation_id === quotation.id) ?? (approvals ?? [])[0] ?? null
 
-  const items = (quotation.quotation_items ?? []) as any[]
+  // Wash / pickup / delivery add-ons are billed on the final invoice only, so
+  // they are left off the quotation and taken out of its totals.
+  const allItems = (quotation.quotation_items ?? []) as any[]
+  const addonItems = allItems.filter((it) => it.addon_type)
+  const items = allItems.filter((it) => !it.addon_type)
+  const addonVat = addonItems.reduce((s, it) => s + (Number(it.vat) || 0), 0)
+  const addonGross = addonItems.reduce((s, it) => s + (Number(it.line_total) || 0), 0)
+  const addonNet = addonGross - addonVat
+  const totals = {
+    parts: Number(quotation.parts_total) || 0,
+    labour: Math.max(0, (Number(quotation.labor_total) || 0) - addonNet),
+    discount: Number(quotation.discount_total) || 0,
+    subtotal: Math.max(0, (Number(quotation.subtotal) || 0) - addonNet),
+    vat: Math.max(0, (Number(quotation.vat_amount) || 0) - addonVat),
+    total: Math.max(0, (Number(quotation.total) || 0) - addonGross),
+  }
   const partItems = items.filter((it) => it.kind === "part")
   const labourItems = items.filter((it) => it.kind !== "part")
   const vehicle = [job.vehicle_year, job.vehicle_make, job.vehicle_model].filter(Boolean).join(" ") || "Vehicle"
@@ -144,16 +159,14 @@ export default async function QuotationPrintPage({ params }: { params: Promise<{
         {/* Totals */}
         <div className="mt-6 flex justify-end">
           <div className="w-full max-w-xs space-y-1.5 text-sm">
-            <TotalRow label="Parts subtotal" value={formatCurrency(Number(quotation.parts_total))} />
-            <TotalRow label="Labour subtotal" value={formatCurrency(Number(quotation.labor_total))} />
-            {Number(quotation.discount_total) > 0 && (
-              <TotalRow label="Discount" value={`− ${formatCurrency(Number(quotation.discount_total))}`} />
-            )}
-            <TotalRow label="Subtotal" value={formatCurrency(Number(quotation.subtotal))} />
-            <TotalRow label={`VAT (${quotation.vat_rate}%)`} value={formatCurrency(Number(quotation.vat_amount))} />
+            <TotalRow label="Parts subtotal" value={formatCurrency(totals.parts)} />
+            <TotalRow label="Labour subtotal" value={formatCurrency(totals.labour)} />
+            {totals.discount > 0 && <TotalRow label="Discount" value={`− ${formatCurrency(totals.discount)}`} />}
+            <TotalRow label="Subtotal" value={formatCurrency(totals.subtotal)} />
+            <TotalRow label={`VAT (${quotation.vat_rate}%)`} value={formatCurrency(totals.vat)} />
             <div className="flex items-center justify-between border-t-2 border-neutral-800 pt-2 text-base font-bold">
               <span>Grand total</span>
-              <span className="tabular-nums">{formatCurrency(Number(quotation.total))}</span>
+              <span className="tabular-nums">{formatCurrency(totals.total)}</span>
             </div>
           </div>
         </div>

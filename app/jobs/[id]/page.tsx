@@ -112,7 +112,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
 
   const addons = await getJobAddons(id)
 
-  const [{ data: inventoryParts }, { data: pastQuoteParts }, labourTypes] = await Promise.all([
+  const [{ data: inventoryParts }, { data: pastQuoteParts }, labourTypes, { data: inStockRows }] = await Promise.all([
     supabase
       .from("inventory_items")
       .select("name, sku, oem_part_number, sale_price, category, brand")
@@ -126,7 +126,21 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
       .not("name", "is", null)
       .limit(2000),
     getActiveLabourTypes(),
+    supabase
+      .from("inventory_items")
+      .select("id, name, sku, oem_part_number, quantity, unit")
+      .is("deleted_at", null)
+      .gt("quantity", 0)
+      .order("name")
+      .limit(2000),
   ])
+  const stockOptions = (inStockRows ?? []).map((r) => ({
+    id: r.id as string,
+    name: String(r.name ?? "Part"),
+    partNo: String(r.oem_part_number || r.sku || ""),
+    quantity: Number(r.quantity) || 0,
+    unit: String(r.unit || "pcs"),
+  }))
   const catalogMap = new Map<string, CatalogPart>()
   for (const r of pastQuoteParts ?? []) {
     const name = String(r.name ?? "").trim()
@@ -824,6 +838,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
                                     : groupedParts.map((p) => ({ ...p, cost: null }))) as any
                                 }
                                 locked={locked}
+                                stockItems={stockOptions}
                               />
                               {(canManageExpenses || isOwner) && (
                                 <ManualPurchasePart

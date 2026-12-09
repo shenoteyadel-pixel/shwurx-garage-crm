@@ -1,6 +1,7 @@
 "use server"
 
 import { logCurrent } from "@/lib/rbac/context"
+import { findExistingInventoryItem } from "@/lib/inventory-match"
 
 import { createClient, createServiceClient } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
@@ -191,6 +192,21 @@ export async function saveInventoryItem(formData: FormData) {
     if (error) throw new Error(error.message)
   } else {
     const opening = num(formData.get("quantity"))
+    const duplicateId = await findExistingInventoryItem(supabase, {
+      name: payload.name,
+      numbers: [payload.oem_part_number, payload.sku, formData.get("supplier_part_number") as string | null],
+    })
+    if (duplicateId) {
+      const { data: dup } = await supabase
+        .from("inventory_items")
+        .select("name, oem_part_number, sku")
+        .eq("id", duplicateId)
+        .maybeSingle()
+      const ref = dup?.oem_part_number || dup?.sku
+      throw new Error(
+        `"${dup?.name ?? payload.name}"${ref ? ` (${ref})` : ""} is already in stock. Open it and use Stock in instead of adding it again.`,
+      )
+    }
     const { data, error } = await supabase
       .from("inventory_items")
       .insert({ ...payload, quantity: opening })

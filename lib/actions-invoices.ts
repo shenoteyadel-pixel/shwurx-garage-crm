@@ -1391,6 +1391,7 @@ async function applyConfirm(
       itemId = await findExistingInventoryItem(supabase, {
         name: it.description,
         numbers: [it.oem_part_number, it.supplier_part_number, it.sku],
+      supplierId: invoice.supplier_id as string | null,
       })
     }
     const created = !itemId

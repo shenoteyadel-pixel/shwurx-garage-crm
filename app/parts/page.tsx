@@ -4,6 +4,7 @@ import { getShellUser } from "@/lib/shell-user"
 import { AppShell } from "@/components/app-shell"
 import { Button, Card } from "@/components/ui"
 import { PART_STATUSES } from "@/lib/constants"
+import { canViewCustomerContact } from "@/lib/rbac/visibility"
 import { formatCurrency, cn } from "@/lib/utils"
 import { Package, ExternalLink, ScanLine } from "lucide-react"
 
@@ -139,7 +140,8 @@ export default async function PartsPage({
                       )}
                     </div>
                     <div className="text-xs text-muted-foreground">
-                      {veh} · {r.jobs?.customer_name}
+                      {veh}
+                      {canViewCustomerContact(user.role) && r.jobs?.customer_name ? ` · ${r.jobs.customer_name}` : ""}
                       {r.supplier ? ` · ${r.supplier}` : ""}
                       {r.cost != null ? ` · ${formatCurrency(r.cost * r.quantity)}` : ""}
                     </div>

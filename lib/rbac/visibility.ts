@@ -28,6 +28,15 @@ export function canViewProfit(perms: string[] | undefined): boolean {
   return hasPerm(perms, "profit.view")
 }
 
+// Workshop technicians and purchasers work on the car and its parts only; they
+// never need the vehicle owner's name or phone number.
+const NO_CUSTOMER_CONTACT_ROLES = ["technician", "parts", "parts_manager", "parts_staff"]
+
+/** Whether this role may see the vehicle owner's name and phone number. */
+export function canViewCustomerContact(role: string | null | undefined): boolean {
+  return !NO_CUSTOMER_CONTACT_ROLES.includes(role ?? "")
+}
+
 export function canViewFinancials(perms: string[] | undefined): boolean {
   return hasPerm(perms, "reports.financial") || hasPerm(perms, "payments.view")
 }

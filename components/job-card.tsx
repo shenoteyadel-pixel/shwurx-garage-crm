@@ -99,16 +99,22 @@ export function JobCard({ job }: { job: JobCardData }) {
             ))}
         </div>
 
-        <div className="mt-3 space-y-1.5 text-sm">
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <User className="h-3.5 w-3.5" />
-            <span className="truncate text-foreground">{job.customer_name}</span>
+        {(job.customer_name || job.customer_mobile) && (
+          <div className="mt-3 space-y-1.5 text-sm">
+            {job.customer_name && (
+              <div className="flex items-center gap-2 text-muted-foreground">
+                <User className="h-3.5 w-3.5" />
+                <span className="truncate text-foreground">{job.customer_name}</span>
+              </div>
+            )}
+            {job.customer_mobile && (
+              <div className="flex items-center gap-2 text-muted-foreground">
+                <Phone className="h-3.5 w-3.5" />
+                <span className="truncate">{job.customer_mobile}</span>
+              </div>
+            )}
           </div>
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <Phone className="h-3.5 w-3.5" />
-            <span className="truncate">{job.customer_mobile}</span>
-          </div>
-        </div>
+        )}
 
         <div className="mt-3 flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
           <span className="flex items-center gap-1">

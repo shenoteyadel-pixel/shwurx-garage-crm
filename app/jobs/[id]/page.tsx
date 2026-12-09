@@ -46,6 +46,7 @@ import { MASTER_ELIGIBLE_ROLES, MASTER_TASK_TRADES, isMasterTeamMember } from "@
 import { BrandLogo, VehicleVisual } from "@/components/vehicle-visual"
 import { RefreshVehicleImageButton } from "@/components/refresh-vehicle-image"
 import { STAGE_MAP, QC_STATUSES, canViewPrices, type Stage } from "@/lib/constants"
+import { canViewCustomerContact } from "@/lib/rbac/visibility"
 import { formatDate } from "@/lib/utils"
 import { findJobDuplicateParts } from "@/lib/part-costs"
 import { DuplicatePartsDialog } from "@/components/duplicate-parts-dialog"
@@ -966,21 +967,27 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
 
         <div className="space-y-6">
           <Card className="p-5">
-            <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Customer</h2>
+            <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+              {canViewCustomerContact(role) ? "Customer" : "Vehicle"}
+            </h2>
             <div className="space-y-3 text-sm">
-              {job.customer_id ? (
-                <Link href={`/customers/${job.customer_id}`} className="font-medium hover:underline">
-                  {job.customer_name}
-                </Link>
-              ) : (
-                <div className="font-medium">{job.customer_name}</div>
+              {canViewCustomerContact(role) && (
+                <>
+                  {job.customer_id ? (
+                    <Link href={`/customers/${job.customer_id}`} className="font-medium hover:underline">
+                      {job.customer_name}
+                    </Link>
+                  ) : (
+                    <div className="font-medium">{job.customer_name}</div>
+                  )}
+                  <a
+                    href={`tel:${job.customer_mobile}`}
+                    className="flex items-center gap-2 text-muted-foreground hover:text-foreground"
+                  >
+                    <Phone className="h-4 w-4" /> {job.customer_mobile}
+                  </a>
+                </>
               )}
-              <a
-                href={`tel:${job.customer_mobile}`}
-                className="flex items-center gap-2 text-muted-foreground hover:text-foreground"
-              >
-                <Phone className="h-4 w-4" /> {job.customer_mobile}
-              </a>
               {job.vehicle_id ? (
                 <Link
                   href={`/vehicles/${job.vehicle_id}`}

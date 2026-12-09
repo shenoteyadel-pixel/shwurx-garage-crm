@@ -8,6 +8,48 @@ import type { SalaryPayment, StaffAttendance, Statement, TargetKind, TargetLine 
 
 export type MyTarget = TargetLine
 
+export interface MyUpsell {
+  lines: number
+  waiting: number
+  revenue: number
+  target: number
+  commission: number
+  earned: number
+  pending: number
+  paid: number
+}
+
+const UPSELL_TEXT = {
+  en: {
+    title: "My upsell (add-on) commission",
+    note: "Paid separately from salary, so it is not added to the salary total below.",
+    sold: "Upsell sold",
+    target: "Upsell target",
+    total: "Total commission",
+    earned: "Earned (customer paid)",
+    pending: "Waiting for payment",
+    paid: "Already paid to you",
+    lines: "{n} approved lines",
+    waiting: "{n} waiting for customer",
+    none: "No upsell sold this month yet.",
+    details: "See every line",
+  },
+  ar: {
+    title: "عمولة الإضافات (الأبسيل)",
+    note: "تدفع منفصلة عن الراتب، لذلك لا تضاف إلى إجمالي الراتب بالأسفل.",
+    sold: "مبيعات الإضافات",
+    target: "هدف الإضافات",
+    total: "إجمالي العمولة",
+    earned: "مستحقة (العميل دفع)",
+    pending: "بانتظار الدفع",
+    paid: "تم دفعها لك",
+    lines: "{n} بند معتمد",
+    waiting: "{n} بانتظار موافقة العميل",
+    none: "لا توجد إضافات مباعة هذا الشهر بعد.",
+    details: "عرض كل البنود",
+  },
+}
+
 export interface MyPayslip {
   month: string
   commission: number
@@ -136,9 +178,11 @@ export function MyPayView({
   attendance,
   payment,
   targets,
+  upsell,
   history,
   startDate,
 }: {
+  upsell?: MyUpsell | null
   startDate?: string | null
   month: string
   name: string
@@ -258,6 +302,8 @@ export function MyPayView({
         )}
       </section>
 
+      {upsell ? <UpsellCard u={upsell} L={L} /> : null}
+
       <section aria-labelledby="my-salary" className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
           <h2 id="my-salary" className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
@@ -371,6 +417,61 @@ export function MyPayView({
         )}
       </section>
     </div>
+  )
+}
+
+function UpsellCard({ u, L }: { u: MyUpsell; L: Lang }) {
+  const t = UPSELL_TEXT[L]
+  const pct = u.target > 0 ? Math.min(100, Math.round((u.revenue / u.target) * 100)) : 0
+  return (
+    <section aria-labelledby="my-upsell" className="flex flex-col gap-3">
+      <h2 id="my-upsell" className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+        {t.title}
+      </h2>
+      <Card className="flex flex-col gap-4 p-4 md:p-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-xs text-muted-foreground">{t.total}</span>
+            <span className="text-2xl font-semibold tabular-nums text-primary">{money(u.commission, L)}</span>
+          </div>
+          <div className="flex flex-col items-end gap-0.5 text-xs text-muted-foreground">
+            <span>{t.lines.replace("{n}", String(u.lines))}</span>
+            {u.waiting ? <span>{t.waiting.replace("{n}", String(u.waiting))}</span> : null}
+          </div>
+        </div>
+        {u.lines === 0 ? <p className="text-sm text-muted-foreground">{t.none}</p> : null}
+        <dl className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+          <Stat label={t.sold} value={money(u.revenue, L)} />
+          <Stat label={t.earned} value={money(u.earned, L)} />
+          <Stat label={t.pending} value={money(u.pending, L)} />
+          <Stat label={t.paid} value={money(u.paid, L)} />
+        </dl>
+        {u.target > 0 ? (
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-baseline justify-between gap-2 text-xs">
+              <span className="text-muted-foreground">{t.target}: {money(u.target, L)}</span>
+              <span className="font-medium tabular-nums text-foreground">{pct}%</span>
+            </div>
+            <div
+              className="h-2 overflow-hidden rounded-full bg-muted"
+              role="progressbar"
+              aria-valuenow={pct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={t.target}
+            >
+              <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
+            </div>
+          </div>
+        ) : null}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 text-xs">
+          <span className="text-pretty text-muted-foreground">{t.note}</span>
+          <a href="/my-addon-sales" className="font-medium text-primary hover:underline print:hidden">
+            {t.details}
+          </a>
+        </div>
+      </Card>
+    </section>
   )
 }
 

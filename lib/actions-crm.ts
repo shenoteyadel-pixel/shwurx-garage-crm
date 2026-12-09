@@ -195,7 +195,8 @@ export async function saveInventoryItem(formData: FormData) {
     const duplicateId = await findExistingInventoryItem(supabase, {
       name: payload.name,
       numbers: [payload.oem_part_number, payload.sku, formData.get("supplier_part_number") as string | null],
-    })
+      supplierId: payload.supplier_id,
+      })
     if (duplicateId) {
       const { data: dup } = await supabase
         .from("inventory_items")

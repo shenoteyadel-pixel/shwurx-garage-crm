@@ -11,6 +11,8 @@ export type StockOption = {
   id: string
   name: string
   partNo: string
+  supplierPartNo: string
+  supplier: string
   quantity: number
   unit: string
 }
@@ -33,9 +35,11 @@ export function StockPartPicker({
 
   const q = query.trim().toLowerCase()
   const matches = (q
-    ? items.filter((i) => i.name.toLowerCase().includes(q) || i.partNo.toLowerCase().includes(q))
+    ? items.filter((i) =>
+        [i.name, i.partNo, i.supplierPartNo, i.supplier].some((v) => v.toLowerCase().includes(q)),
+      )
     : items
-  ).slice(0, 40)
+  ).slice(0, 80)
 
   const submit = () => {
     if (!selected) return
@@ -57,7 +61,7 @@ export function StockPartPicker({
           autoFocus
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search stock by name or part number"
+          placeholder="Search by name, part number or supplier (e.g. Wurth, Motul)"
           className="pl-9"
         />
       </label>
@@ -83,7 +87,13 @@ export function StockPartPicker({
             >
               <span className="min-w-0">
                 <span className="block truncate font-medium">{i.name}</span>
-                {i.partNo && <span className="block truncate text-xs text-muted-foreground">{i.partNo}</span>}
+                {(i.partNo || i.supplierPartNo || i.supplier) && (
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {[i.partNo, i.supplierPartNo && i.supplierPartNo !== i.partNo ? `Supp. # ${i.supplierPartNo}` : "", i.supplier]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                )}
               </span>
               <span className="shrink-0 text-xs text-muted-foreground">
                 {i.quantity} {i.unit} in stock

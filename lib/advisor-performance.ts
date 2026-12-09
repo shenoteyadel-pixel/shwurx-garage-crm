@@ -456,17 +456,28 @@ export function daysLeftInMonth(month: string, todayKey: string) {
 
 export interface BreakdownRow extends CategoryAmounts {
   key: string
+  /** Main sales only (labour + parts). Upsell is shown beside it and never added to Main Sales. */
   total: number
+  upsell: number
 }
 
-export function breakdown(rows: { day: string; amounts: CategoryAmounts }[], by: "day" | "week" | "month"): BreakdownRow[] {
-  const map = new Map<string, CategoryAmounts>()
-  for (const r of rows) {
-    const key = by === "day" ? r.day : by === "week" ? weekStart(r.day) : r.day.slice(0, 7)
-    const acc = map.get(key) ?? { labour: 0, used_parts: 0, new_parts: 0 }
-    for (const c of MONEY_CATEGORIES) acc[c] += r.amounts[c]
+export function breakdown(
+  rows: { day: string; amounts: CategoryAmounts }[],
+  by: "day" | "week" | "month",
+  upsellRows: { day: string; amount: number }[] = [],
+): BreakdownRow[] {
+  const keyOf = (day: string) => (by === "day" ? day : by === "week" ? weekStart(day) : day.slice(0, 7))
+  const map = new Map<string, CategoryAmounts & { upsell: number }>()
+  const get = (key: string) => {
+    const acc = map.get(key) ?? { labour: 0, used_parts: 0, new_parts: 0, upsell: 0 }
     map.set(key, acc)
+    return acc
   }
+  for (const r of rows) {
+    const acc = get(keyOf(r.day))
+    for (const c of MONEY_CATEGORIES) acc[c] += r.amounts[c]
+  }
+  for (const u of upsellRows) get(keyOf(u.day)).upsell += Number(u.amount) || 0
   return [...map]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([key, v]) => ({
@@ -475,5 +486,6 @@ export function breakdown(rows: { day: string; amounts: CategoryAmounts }[], by:
       used_parts: r2(v.used_parts),
       new_parts: r2(v.new_parts),
       total: r2(v.labour + v.used_parts + v.new_parts),
+      upsell: r2(v.upsell),
     }))
 }

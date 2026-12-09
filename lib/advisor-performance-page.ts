@@ -44,7 +44,7 @@ export async function loadPerformanceView(opts: {
   await syncAddonSales(await openAddonJobIds(scope))
 
   const svc = createServiceClient()
-  const [advisorsAll, monthData, yearData, teamMonth, targets, history, approvals, reviews, ledger, teamLedger, audit] =
+  const [advisorsAll, monthData, yearData, teamMonth, targets, history, approvals, reviews, ledger, teamLedger, audit, yearLedger] =
     await Promise.all([
       admin ? loadAdvisors() : Promise.resolve([{ id: opts.userId, name: opts.userName }]),
       loadCollections({ from: range.from, toExclusive: range.to, advisorId: scope, buckets: settings.buckets }),
@@ -59,7 +59,17 @@ export async function loadPerformanceView(opts: {
       loadLedger({ advisorId: scope, from: range.from, to: range.to }),
       admin ? Promise.resolve(null) : loadLedger({ from: range.from, to: range.to }),
       admin ? loadPerformanceAudit() : Promise.resolve([]),
+      loadLedger({ advisorId: scope, from: `${year}-01-01`, to: yearEnd }),
     ])
+
+  const upsellRows = (rows: typeof ledger) =>
+    rows
+      .filter((r) => LIVE_ADDON.has(r.status))
+      .map((r) => ({
+        day: String(r.approved_at ?? r.created_at).slice(0, 10),
+        advisor_id: r.advisor_id,
+        amount: Math.round(r.line.netAmount * 100) / 100,
+      }))
 
   const todayKey = new Date().toISOString().slice(0, 10)
   const daysLeft = daysLeftInMonth(range.month, todayKey)
@@ -140,6 +150,8 @@ export async function loadPerformanceView(opts: {
     monthClosed: isClosedMonth(range.month, settings.closedThrough),
     monthRows: strip(monthData.rows),
     yearRows: strip(yearData.rows),
+    upsellMonthRows: upsellRows(ledger),
+    upsellYearRows: upsellRows(yearLedger),
     reviewStats: reviewStats(candidates.length, reviews),
     reviews: reviews.map((r) => ({
       id: r.id,

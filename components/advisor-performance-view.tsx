@@ -47,6 +47,8 @@ export interface PerformanceViewProps {
   monthClosed: boolean
   monthRows: { day: string; advisor_id: string | null; amounts: CategoryAmounts }[]
   yearRows: { day: string; advisor_id: string | null; amounts: CategoryAmounts }[]
+  upsellMonthRows: { day: string; advisor_id: string | null; amount: number }[]
+  upsellYearRows: { day: string; advisor_id: string | null; amount: number }[]
   reviewStats: ReviewStats
   reviews: ReviewItem[]
   candidates: CandidateItem[]
@@ -98,8 +100,8 @@ export function AdvisorPerformanceView(props: PerformanceViewProps) {
 
   const pick = <T extends { advisor_id: string | null }>(rows: T[]) =>
     focus === "all" ? rows : rows.filter((r) => r.advisor_id === focus)
-  const periodRows = useMemo(() => breakdown(pick(props.monthRows), by), [props.monthRows, by, focus]) // eslint-disable-line react-hooks/exhaustive-deps
-  const yearRows = useMemo(() => breakdown(pick(props.yearRows), "month"), [props.yearRows, focus]) // eslint-disable-line react-hooks/exhaustive-deps
+  const periodRows = useMemo(() => breakdown(pick(props.monthRows), by, pick(props.upsellMonthRows)), [props.monthRows, props.upsellMonthRows, by, focus]) // eslint-disable-line react-hooks/exhaustive-deps
+  const yearRows = useMemo(() => breakdown(pick(props.yearRows), "month", pick(props.upsellYearRows)), [props.yearRows, props.upsellYearRows, focus]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const self = props.scorecards.find((s) => s.advisorId === props.selfId)
   const tabs: { id: Tab; label: string }[] = [

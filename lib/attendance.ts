@@ -256,7 +256,9 @@ export function buildSummaries(
       else if (r.check_in_at) {
         sum.present++
         const late = lateMinutesFor(r.check_in_at, s, st.id)
-        if (late > 0 || r.status === "late") {
+        // A saved "late" status from a self check-in can be out of date after the late rule changes,
+        // so only a manual "late" mark counts without late minutes.
+        if (late > 0 || (r.status === "late" && r.source === "manual")) {
           sum.late++
           sum.lateMinutes += late
           sum.lateFee += lateFeeFor(late, s)

@@ -6,6 +6,8 @@ import { AppShell } from "@/components/app-shell"
 import { MyPayView, type MyPayslip } from "@/components/my-pay-view"
 import { statementFor, type SalaryStaff } from "@/lib/salary-statement"
 import { loadTargetProgress } from "@/lib/target-progress"
+import { loadLedger, openAddonJobIds, syncAddonSales } from "@/lib/addon-sales-data"
+import type { MyUpsell } from "@/components/my-pay-view"
 import {
   RECORD_COLUMNS,
   basisDaysFor,
@@ -31,9 +33,13 @@ export default async function MyPayPage({ searchParams }: { searchParams: Promis
   const month = sp.m && /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.m) ? sp.m : monthStr(new Date())
   const { from, to, days } = monthRange(month)
 
+  const [y, m] = month.split("-").map(Number)
+  const nextMonthStart = `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, "0")}-01`
+  await syncAddonSales(await openAddonJobIds(userId)).catch(() => undefined)
+
   // Service client bypasses payroll RLS, so every query below is pinned to the signed-in user's id.
   const svc = createServiceClient()
-  const [profileRes, contractRes, payRes, lastPayRes, historyRes, attSettings, attRes, targetMap] = await Promise.all([
+  const [profileRes, contractRes, payRes, lastPayRes, historyRes, attSettings, attRes, targetMap, upsellLines, upsellTarget] = await Promise.all([
     svc.from("profiles").select("id, full_name, role, job_title, employee_id, employment_type").eq("id", userId).maybeSingle(),
     svc.from("employee_salaries").select("monthly_salary, start_date").eq("user_id", userId).maybeSingle(),
     svc
@@ -60,7 +66,23 @@ export default async function MyPayPage({ searchParams }: { searchParams: Promis
     loadAttendanceSettings(svc),
     svc.from("attendance").select(RECORD_COLUMNS).eq("user_id", userId).gte("work_date", from).lte("work_date", to),
     loadTargetProgress(svc, month, userId),
+    loadLedger({ advisorId: userId, from, to: nextMonthStart }),
+    svc.from("staff_targets").select("monthly_target").eq("user_id", userId).eq("kind", "addon").maybeSingle(),
   ])
+
+  const liveUpsell = upsellLines.filter((r) => r.status === "approved" || r.status === "completed")
+  const sum = (f: (r: (typeof upsellLines)[number]) => number) =>
+    Math.round(liveUpsell.reduce((s, r) => s + (r.commission.status === "reversed" ? 0 : f(r)), 0) * 100) / 100
+  const upsell: MyUpsell = {
+    lines: liveUpsell.length,
+    waiting: upsellLines.filter((r) => r.status === "proposed").length,
+    revenue: Math.round(liveUpsell.reduce((s, r) => s + r.line.netAmount, 0) * 100) / 100,
+    target: Number(upsellTarget.data?.monthly_target ?? 0),
+    commission: sum((r) => r.commission.potential),
+    earned: sum((r) => r.commission.earned),
+    pending: sum((r) => r.commission.pending),
+    paid: Math.round(upsellLines.reduce((s, r) => s + (r.payout ? Number(r.payout.amount) || 0 : 0), 0) * 100) / 100,
+  }
 
   const profile = profileRes.data
   const role = (profile?.role as string) ?? shellUser.role
@@ -151,6 +173,7 @@ export default async function MyPayPage({ searchParams }: { searchParams: Promis
         attendance={me.attendance ?? null}
         payment={me.payment}
         targets={targets}
+        upsell={upsell}
         history={history}
         startDate={startDate}
       />

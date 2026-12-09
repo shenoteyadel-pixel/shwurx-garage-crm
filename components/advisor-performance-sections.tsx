@@ -254,7 +254,8 @@ export function BreakdownTable({ title, rows }: { title: string; rows: Breakdown
               <th className="px-4 py-2 text-right font-medium">Labour</th>
               <th className="px-4 py-2 text-right font-medium">New parts</th>
               <th className="px-4 py-2 text-right font-medium">Used parts</th>
-              <th className="px-4 py-2 text-right font-medium">Total</th>
+              <th className="px-4 py-2 text-right font-medium">Main total</th>
+              <th className="px-4 py-2 text-right font-medium">Upsell</th>
             </tr>
           </thead>
           <tbody>
@@ -265,11 +266,22 @@ export function BreakdownTable({ title, rows }: { title: string; rows: Breakdown
                 <td className="px-4 py-2 text-right tabular-nums">{aed(r.new_parts)}</td>
                 <td className="px-4 py-2 text-right tabular-nums">{aed(r.used_parts)}</td>
                 <td className="px-4 py-2 text-right font-medium tabular-nums">{aed(r.total)}</td>
+                <td className="px-4 py-2 text-right tabular-nums">{aed(r.upsell)}</td>
               </tr>
             ))}
+            {rows.length > 1 && (
+              <tr className="border-t border-border bg-secondary/40 font-medium">
+                <td className="px-4 py-2">Total</td>
+                <td className="px-4 py-2 text-right tabular-nums">{aed(rows.reduce((s, r) => s + r.labour, 0))}</td>
+                <td className="px-4 py-2 text-right tabular-nums">{aed(rows.reduce((s, r) => s + r.new_parts, 0))}</td>
+                <td className="px-4 py-2 text-right tabular-nums">{aed(rows.reduce((s, r) => s + r.used_parts, 0))}</td>
+                <td className="px-4 py-2 text-right tabular-nums">{aed(rows.reduce((s, r) => s + r.total, 0))}</td>
+                <td className="px-4 py-2 text-right tabular-nums">{aed(rows.reduce((s, r) => s + r.upsell, 0))}</td>
+              </tr>
+            )}
             {!rows.length && (
               <tr>
-                <td colSpan={5} className="px-4 py-6 text-center text-sm text-muted-foreground">
+                <td colSpan={6} className="px-4 py-6 text-center text-sm text-muted-foreground">
                   No collected payments in this period.
                 </td>
               </tr>

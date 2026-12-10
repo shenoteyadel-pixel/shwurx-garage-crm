@@ -154,6 +154,8 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
       targets: targets.get(s.id) ?? [],
       badReviews: penalties.get(s.id)?.count ?? 0,
       reviewPenalty: penalties.get(s.id)?.amount ?? 0,
+      goodReviews: penalties.get(s.id)?.goodCount ?? 0,
+      reviewBonus: penalties.get(s.id)?.bonus ?? 0,
     }
   })
 

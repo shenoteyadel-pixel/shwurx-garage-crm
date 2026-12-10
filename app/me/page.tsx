@@ -146,6 +146,8 @@ export default async function MyPayPage({ searchParams }: { searchParams: Promis
     targets,
     badReviews: penalty?.count ?? 0,
     reviewPenalty: penalty?.amount ?? 0,
+    goodReviews: penalty?.goodCount ?? 0,
+    reviewBonus: penalty?.bonus ?? 0,
     attendance: summary
       ? {
           present: summary.present,
@@ -182,6 +184,7 @@ export default async function MyPayPage({ searchParams }: { searchParams: Promis
         history={history}
         startDate={startDate}
         badReviews={me.badReviews}
+        goodReviews={me.goodReviews}
       />
     </AppShell>
   )

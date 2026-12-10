@@ -68,6 +68,9 @@ export interface SalaryStaff {
   /** Verified bad Google reviews this month and the total cut for them. */
   badReviews?: number
   reviewPenalty?: number
+  /** Verified 5-star Google reviews naming the advisor this month and the total bonus for them. */
+  goodReviews?: number
+  reviewBonus?: number
 }
 
 export interface PayrollRules {
@@ -145,7 +148,7 @@ export function statementFor(s: SalaryStaff, rules: PayrollRules): Statement {
   const absentDays = s.attendance?.absentDays ?? 0
   const lateMinutes = s.attendance?.lateMinutes ?? 0
   const base = proratedBase(s.suggestedBase, daysEmployed, daysInMonth)
-  const commission = r2((s.targets ?? []).reduce((t, x) => t + x.commission, 0))
+  const commission = r2((s.targets ?? []).reduce((t, x) => t + x.commission, 0) + (s.reviewBonus ?? 0))
   const absence = s.freelance ? 0 : absenceDeduction(s.suggestedBase, absentDays, rules)
   const late = !s.freelance && rules.lateEnabled ? r2(s.attendance?.lateFee ?? 0) : 0
   const other = r2(s.reviewPenalty ?? 0)

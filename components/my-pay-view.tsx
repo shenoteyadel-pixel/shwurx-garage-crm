@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation"
 import { Printer } from "lucide-react"
 import { useI18n } from "@/lib/i18n/provider"
 import { Button, Card, Badge, Input } from "@/components/ui"
+import { BAD_REVIEW_PENALTY } from "@/lib/review-rules"
 import type { SalaryPayment, StaffAttendance, Statement, TargetKind, TargetLine } from "@/lib/salary-statement"
 
 export type MyTarget = TargetLine
@@ -181,7 +182,9 @@ export function MyPayView({
   upsell,
   history,
   startDate,
+  badReviews = 0,
 }: {
+  badReviews?: number
   upsell?: MyUpsell | null
   startDate?: string | null
   month: string
@@ -351,7 +354,18 @@ export function MyPayView({
                 value={`- ${money(st.late, L)}`}
                 negative={st.late > 0}
               />
-              <Row label={t.other} value={`- ${money(st.other, L)}`} negative={st.other > 0} />
+              <Row
+                label={t.other}
+                hint={
+                  badReviews > 0
+                    ? L === "ar"
+                      ? `${badReviews} تقييم سيئ على جوجل × ${BAD_REVIEW_PENALTY} درهم`
+                      : `${badReviews} bad Google review${badReviews > 1 ? "s" : ""} × ${BAD_REVIEW_PENALTY} AED`
+                    : undefined
+                }
+                value={`- ${money(st.other, L)}`}
+                negative={st.other > 0}
+              />
               <Row label={t.totalDeductions} value={`- ${money(st.deductions, L)}`} strong negative={st.deductions > 0} />
             </div>
           </div>

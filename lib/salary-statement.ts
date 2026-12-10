@@ -65,6 +65,9 @@ export interface SalaryStaff {
   targets?: TargetLine[]
   /** Freelancers' attendance is tracked only; it never deducts pay. */
   freelance?: boolean
+  /** Verified bad Google reviews this month and the total cut for them. */
+  badReviews?: number
+  reviewPenalty?: number
 }
 
 export interface PayrollRules {
@@ -145,8 +148,9 @@ export function statementFor(s: SalaryStaff, rules: PayrollRules): Statement {
   const commission = r2((s.targets ?? []).reduce((t, x) => t + x.commission, 0))
   const absence = s.freelance ? 0 : absenceDeduction(s.suggestedBase, absentDays, rules)
   const late = !s.freelance && rules.lateEnabled ? r2(s.attendance?.lateFee ?? 0) : 0
+  const other = r2(s.reviewPenalty ?? 0)
   const gross = r2(base + s.suggestedAllowances + commission)
-  const deductions = Math.min(gross, r2(absence + late))
+  const deductions = Math.min(gross, r2(absence + late + other))
   return {
     base,
     fullSalary: s.suggestedBase,
@@ -160,7 +164,7 @@ export function statementFor(s: SalaryStaff, rules: PayrollRules): Statement {
     absence,
     lateMinutes,
     late,
-    other: 0,
+    other,
     deductions,
     final: r2(gross - deductions),
     estimated: true,

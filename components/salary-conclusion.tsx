@@ -450,7 +450,7 @@ function SalaryForm({
     absentDays: p?.absentDays ?? s.attendance?.absentDays ?? 0,
     lateMinutes: p?.lateMinutes ?? s.attendance?.lateMinutes ?? 0,
     lateDeduction: p?.lateDeduction ?? est.late,
-    otherDeductions: p?.otherDeductions ?? 0,
+    otherDeductions: p?.otherDeductions ?? est.other,
   })
   const [error, setError] = React.useState<string | null>(null)
   const [pending, startTransition] = React.useTransition()

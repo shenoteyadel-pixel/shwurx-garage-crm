@@ -82,7 +82,7 @@ export async function loadPerformanceView(opts: {
 
   const verifiedByAdvisor = new Map<string, number>()
   for (const r of reviews) {
-    if (!r.verified_at || !r.advisor_id) continue
+    if (!r.verified_at || !r.mentions_advisor || !r.advisor_id) continue
     verifiedByAdvisor.set(r.advisor_id, (verifiedByAdvisor.get(r.advisor_id) ?? 0) + 1)
     if (r.verified_at.slice(0, 10) === todayKey) bump(r.advisor_id, "reviews", 1)
   }
@@ -123,6 +123,7 @@ export async function loadPerformanceView(opts: {
       .gte("sent_at", range.from)
       .lt("sent_at", range.to)
       .not("verified_at", "is", null)
+      .eq("mentions_advisor", true)
     teamVerified = count ?? 0
   }
   const teamCards = buildTeamCards(teamMonth?.rows ?? monthData.rows, teamVerified, targets, teamAddon)
@@ -161,6 +162,10 @@ export async function loadPerformanceView(opts: {
       sent_at: r.sent_at,
       verified_at: r.verified_at,
       verification_evidence: r.verification_evidence,
+      job_id: r.job_id,
+      rating: r.rating,
+      has_screenshot: Boolean(r.screenshot_path),
+      mentions_advisor: r.mentions_advisor,
     })),
     candidates: candidates.map((c) => ({
       job_id: c.job_id,

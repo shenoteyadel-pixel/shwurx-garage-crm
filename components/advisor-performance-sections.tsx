@@ -4,6 +4,7 @@ import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Badge, Button, Card, Input, Select } from "@/components/ui"
 import { cn } from "@/lib/utils"
+import { ReviewProofForm, StarRow } from "@/components/review-proof-form"
 import {
   CATEGORY_LABEL,
   PART_SOURCES,
@@ -690,6 +691,10 @@ export interface ReviewItem {
   sent_at: string
   verified_at: string | null
   verification_evidence: string | null
+  job_id: string | null
+  rating: number | null
+  has_screenshot: boolean
+  mentions_advisor: boolean
 }
 
 export interface CandidateItem {
@@ -729,6 +734,8 @@ export function ReviewsPanel({
 }) {
   const { pending, error, run } = useRunner()
   const [evidence, setEvidence] = useState<Record<string, string>>({})
+  const [mentions, setMentions] = useState<Record<string, boolean>>({})
+  const [proofFor, setProofFor] = useState<string | null>(null)
   const nameOf = new Map(advisors.map((a) => [a.id, a.name]))
   const open = candidates.filter((c) => !c.requested && (canVerify || c.advisor_id === selfId))
 
@@ -738,7 +745,8 @@ export function ReviewsPanel({
         <h2 className="font-medium">Google review requests</h2>
         <p className="text-pretty text-sm text-muted-foreground">
           Send a request to every paid customer, whatever their experience. No reward is offered and the message asks for
-          honest feedback. A review only counts once an admin verifies it with evidence.
+          honest feedback. When the customer posts, add their stars and a screenshot. A review earns commission only
+          when an admin verifies it and it mentions the advisor by name.
         </p>
       </div>
       <div className="grid grid-cols-2 gap-3 px-4 pb-4 md:grid-cols-4">
@@ -757,11 +765,21 @@ export function ReviewsPanel({
           )}
           <ul className="flex flex-col divide-y divide-border">
             {open.map((c) => (
-              <li key={c.job_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+              <li key={c.job_id} className="flex flex-col gap-2 py-2 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                 <span>
                   {c.job_number ?? "Job"} · {c.customer_name ?? "Customer"}
                   {canVerify && <span className="text-muted-foreground"> · {nameOf.get(c.advisor_id ?? "") ?? "Unassigned"}</span>}
                 </span>
+                <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() => setProofFor(proofFor === c.job_id ? null : c.job_id)}
+                >
+                  Add review
+                </Button>
                 <Button
                   size="sm"
                   variant="outline"
@@ -778,6 +796,9 @@ export function ReviewsPanel({
                 >
                   Send on WhatsApp
                 </Button>
+                </div>
+                </div>
+                {proofFor === c.job_id && <ReviewProofForm jobId={c.job_id} onDone={() => setProofFor(null)} />}
               </li>
             ))}
           </ul>
@@ -792,6 +813,7 @@ export function ReviewsPanel({
               <th className="px-4 py-2 font-medium">Customer</th>
               {canVerify && <th className="px-4 py-2 font-medium">Advisor</th>}
               <th className="px-4 py-2 font-medium">Delivery</th>
+              <th className="px-4 py-2 font-medium">Review</th>
               <th className="px-4 py-2 font-medium">Verification</th>
             </tr>
           </thead>
@@ -815,9 +837,39 @@ export function ReviewsPanel({
                   </Select>
                 </td>
                 <td className="px-4 py-2">
+                  <div className="flex min-w-48 flex-col gap-1 text-xs">
+                    {r.rating ? <StarRow rating={r.rating} /> : <span className="text-muted-foreground">No review yet</span>}
+                    {r.has_screenshot && (
+                      <a
+                        href={`/api/review-proof?id=${r.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="self-start text-primary underline-offset-2 hover:underline"
+                      >
+                        View screenshot
+                      </a>
+                    )}
+                    {r.job_id &&
+                      (canVerify || r.advisor_id === selfId) &&
+                      (proofFor === r.job_id ? (
+                        <ReviewProofForm jobId={r.job_id} onDone={() => setProofFor(null)} />
+                      ) : (
+                        <button
+                          type="button"
+                          className="self-start underline-offset-2 hover:underline"
+                          onClick={() => setProofFor(r.job_id)}
+                        >
+                          {r.has_screenshot ? "Replace review" : "Add stars and screenshot"}
+                        </button>
+                      ))}
+                  </div>
+                </td>
+                <td className="px-4 py-2">
                   {r.verified_at ? (
                     <div className="flex flex-col gap-1 text-xs">
-                      <span className="font-medium text-primary">Verified</span>
+                      <span className={cn("font-medium", r.mentions_advisor ? "text-primary" : "text-muted-foreground")}>
+                        {r.mentions_advisor ? "Verified · names advisor · commission" : "Verified · no advisor name · no commission"}
+                      </span>
                       <span className="text-muted-foreground">{r.verification_evidence}</span>
                       {canVerify && (
                         <button
@@ -832,25 +884,36 @@ export function ReviewsPanel({
                     </div>
                   ) : canVerify ? (
                     <form
-                      className="flex gap-2"
+                      className="flex flex-col gap-2"
                       onSubmit={(e) => {
                         e.preventDefault()
-                        run(() => verifyReview(r.id, evidence[r.id] ?? ""))
+                        run(() => verifyReview(r.id, evidence[r.id] ?? "", mentions[r.id] === true))
                       }}
                     >
-                      <label className="sr-only" htmlFor={`ev-${r.id}`}>
-                        Verification evidence
+                      <div className="flex gap-2">
+                        <label className="sr-only" htmlFor={`ev-${r.id}`}>
+                          Verification evidence
+                        </label>
+                        <Input
+                          id={`ev-${r.id}`}
+                          placeholder={r.has_screenshot ? "Note (optional)" : "Reviewer name and date on Google"}
+                          value={evidence[r.id] ?? ""}
+                          onChange={(e) => setEvidence((m) => ({ ...m, [r.id]: e.target.value }))}
+                          className="h-8 text-xs"
+                        />
+                        <Button size="sm" type="submit" disabled={pending}>
+                          Verify
+                        </Button>
+                      </div>
+                      <label className="flex items-center gap-2 text-xs">
+                        <input
+                          type="checkbox"
+                          checked={mentions[r.id] === true}
+                          onChange={(e) => setMentions((m) => ({ ...m, [r.id]: e.target.checked }))}
+                          className="size-4 accent-primary"
+                        />
+                        Review mentions {nameOf.get(r.advisor_id ?? "") ?? "the advisor"} by name
                       </label>
-                      <Input
-                        id={`ev-${r.id}`}
-                        placeholder="Reviewer name and date on Google"
-                        value={evidence[r.id] ?? ""}
-                        onChange={(e) => setEvidence((m) => ({ ...m, [r.id]: e.target.value }))}
-                        className="h-8 text-xs"
-                      />
-                      <Button size="sm" type="submit" disabled={pending}>
-                        Verify
-                      </Button>
                     </form>
                   ) : (
                     <span className="text-xs text-muted-foreground">Not verified yet</span>
@@ -860,7 +923,7 @@ export function ReviewsPanel({
             ))}
             {!requests.length && (
               <tr>
-                <td colSpan={canVerify ? 5 : 4} className="px-4 py-6 text-center text-sm text-muted-foreground">
+                <td colSpan={canVerify ? 6 : 5} className="px-4 py-6 text-center text-sm text-muted-foreground">
                   No review requests in this period.
                 </td>
               </tr>

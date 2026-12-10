@@ -401,7 +401,7 @@ async function loadAdvisorCards(
     loadReviewRequests({ from: range.from, toExclusive: range.to }),
   ])
   const verifiedByAdvisor = new Map<string, number>()
-  for (const r of reviews) if (r.verified_at && r.advisor_id) bump(verifiedByAdvisor, r.advisor_id)
+  for (const r of reviews) if (r.verified_at && r.mentions_advisor && r.advisor_id) bump(verifiedByAdvisor, r.advisor_id)
 
   const cards = buildScorecards({
     advisors: advisors.map((a) => ({ id: a.id, name: a.full_name ?? "" })),

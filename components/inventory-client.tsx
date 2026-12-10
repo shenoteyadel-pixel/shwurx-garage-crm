@@ -69,6 +69,8 @@ export function InventoryClient({
 }) {
   const [q, setQ] = useState("")
   const [stuckOnly, setStuckOnly] = useState(false)
+  const [noPriceOnly, setNoPriceOnly] = useState(false)
+  const noPriceCount = items.filter((x) => Number(x.quantity) > 0 && !(Number(x.sale_price) > 0)).length
   const [usageFilter, setUsageFilter] = useState<"" | StockUsageType>("")
   const stuckCount = Object.keys(stuckDays).length
   const [tab, setTab] = useState<"stock" | "history">("stock")
@@ -81,7 +83,8 @@ export function InventoryClient({
 
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase()
-    const base = stuckOnly ? items.filter((x) => stuckDays[x.id] != null) : items
+    let base = stuckOnly ? items.filter((x) => stuckDays[x.id] != null) : items
+    if (noPriceOnly) base = base.filter((x) => Number(x.quantity) > 0 && !(Number(x.sale_price) > 0))
     if (!s) return base
     // Search spans every identifier the spec requires: CRM Part ID, OEM number,
     // supplier part number, name, brand, category, location and supplier name.
@@ -100,7 +103,7 @@ export function InventoryClient({
         .filter(Boolean)
         .some((v) => v!.toLowerCase().includes(s)),
     )
-  }, [q, items, supplierName, stuckOnly, stuckDays])
+  }, [q, items, supplierName, stuckOnly, stuckDays, noPriceOnly])
 
   const visibleMoves = usageFilter ? movements.filter((m) => m.usage_type === usageFilter) : movements
 
@@ -147,6 +150,25 @@ export function InventoryClient({
             Low stock: {lowStock.map((i) => i.name).slice(0, 5).join(", ")}
             {lowStock.length > 5 ? ` +${lowStock.length - 5} more` : ""}
           </span>
+        </Card>
+      )}
+
+      {noPriceCount > 0 && (
+        <Card className="mb-4 flex flex-wrap items-center justify-between gap-3 border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
+          <span className="flex items-center gap-3">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            {noPriceCount} {noPriceCount === 1 ? "item in stock has" : "items in stock have"} no sale price. Advisors
+            can&apos;t quote them until a price is set.
+          </span>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setTab("stock")
+              setNoPriceOnly((v) => !v)
+            }}
+          >
+            {noPriceOnly ? "Show all items" : "Show items with no price"}
+          </Button>
         </Card>
       )}
 

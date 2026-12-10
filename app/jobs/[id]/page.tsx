@@ -24,7 +24,7 @@ import { StaffAssign, type JobTech } from "@/components/staff-assign"
 import { photoKindsForTrade, tradeFromTitle, tradeUsesDiagnosis, type Trade } from "@/lib/trades"
 import { CarExpensesManager, type CarExpense } from "@/components/car-expenses-manager"
 import { EditJobVehicle } from "@/components/edit-job-vehicle"
-import { getSessionContext } from "@/lib/rbac/context"
+import { ctxCanAny, getSessionContext } from "@/lib/rbac/context"
 import { getAssignableStaff } from "@/lib/staff-directory"
 import { JobCustomerAccess } from "@/components/job-customer-access"
 import { RepairDetails } from "@/components/repair-details"
@@ -113,6 +113,13 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
 
   const addons = await getJobAddons(id)
 
+  // Advisors can't read inventory under RLS (no parts.view), but they still take
+  // consumables (sprays, Wurth liquids) from stock for the car. takePartFromStock
+  // authorises the movement per job, so list stock with the service client and
+  // only non-price columns, for staff who can work on this job.
+  const canTakeStock = ctxCanAny(await getSessionContext(), ["jobs.update_status", "parts.request"])
+  const stockDb = createServiceClient()
+
   const [{ data: inventoryParts }, { data: pastQuoteParts }, labourTypes, { data: inStockRows }] = await Promise.all([
     supabase
       .from("inventory_items")
@@ -127,17 +134,19 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
       .not("name", "is", null)
       .limit(2000),
     getActiveLabourTypes(),
-    supabase
-      .from("inventory_items")
-      .select("id, name, sku, oem_part_number, supplier_part_number, supplier_id, quantity, unit")
-      .is("deleted_at", null)
-      .gt("quantity", 0)
-      .order("name")
-      .limit(2000),
+    canTakeStock
+      ? stockDb
+          .from("inventory_items")
+          .select("id, name, sku, oem_part_number, supplier_part_number, supplier_id, quantity, unit")
+          .is("deleted_at", null)
+          .gt("quantity", 0)
+          .order("name")
+          .limit(2000)
+      : Promise.resolve({ data: [] as { id: string; name: string | null; sku: string | null; oem_part_number: string | null; supplier_part_number: string | null; supplier_id: string | null; quantity: number | null; unit: string | null }[] }),
   ])
   const stockSupplierIds = [...new Set((inStockRows ?? []).map((r) => r.supplier_id).filter(Boolean))] as string[]
   const { data: stockSuppliers } = stockSupplierIds.length
-    ? await supabase.from("suppliers").select("id, name").in("id", stockSupplierIds)
+    ? await stockDb.from("suppliers").select("id, name").in("id", stockSupplierIds)
     : { data: [] as { id: string; name: string | null }[] }
   const stockSupplierName = new Map((stockSuppliers ?? []).map((s) => [s.id as string, String(s.name ?? "")]))
   const stockOptions = (inStockRows ?? [])

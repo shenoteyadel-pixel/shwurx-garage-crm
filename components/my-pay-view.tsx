@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation"
 import { Printer } from "lucide-react"
 import { useI18n } from "@/lib/i18n/provider"
 import { Button, Card, Badge, Input } from "@/components/ui"
-import { BAD_REVIEW_PENALTY } from "@/lib/review-rules"
+import { BAD_REVIEW_PENALTY, GOOD_REVIEW_BONUS } from "@/lib/review-rules"
 import type { SalaryPayment, StaffAttendance, Statement, TargetKind, TargetLine } from "@/lib/salary-statement"
 
 export type MyTarget = TargetLine
@@ -183,8 +183,10 @@ export function MyPayView({
   history,
   startDate,
   badReviews = 0,
+  goodReviews = 0,
 }: {
   badReviews?: number
+  goodReviews?: number
   upsell?: MyUpsell | null
   startDate?: string | null
   month: string
@@ -337,7 +339,17 @@ export function MyPayView({
               />
               <Row label={t.allowances} value={money(st.allowances, L)} />
               <Row label={t.overtime} value={money(st.overtime, L)} />
-              <Row label={t.commission} value={money(st.commission, L)} />
+              <Row
+                label={t.commission}
+                hint={
+                  goodReviews > 0
+                    ? L === "ar"
+                      ? `يشمل ${goodReviews} تقييم 5 نجوم بذكر اسمك × ${GOOD_REVIEW_BONUS} درهم`
+                      : `Includes ${goodReviews} five-star review${goodReviews > 1 ? "s" : ""} naming you × ${GOOD_REVIEW_BONUS} AED`
+                    : undefined
+                }
+                value={money(st.commission, L)}
+              />
               <Row label={t.gross} value={money(st.gross, L)} strong />
             </div>
             <div className="flex flex-col gap-1.5">

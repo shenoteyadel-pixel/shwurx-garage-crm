@@ -5,7 +5,14 @@ import { useRouter } from "next/navigation"
 import { Badge, Button, Card, Input, Select } from "@/components/ui"
 import { cn } from "@/lib/utils"
 import { ReviewProofForm, StarRow } from "@/components/review-proof-form"
-import { BAD_REVIEW_MAX_STARS, BAD_REVIEW_PENALTY, isBadReview } from "@/lib/review-rules"
+import {
+  BAD_REVIEW_MAX_STARS,
+  BAD_REVIEW_PENALTY,
+  GOOD_REVIEW_BONUS,
+  GOOD_REVIEW_STARS,
+  isBadReview,
+  isGoodReview,
+} from "@/lib/review-rules"
 import {
   CATEGORY_LABEL,
   PART_SOURCES,
@@ -757,8 +764,9 @@ export function ReviewsPanel({
       <div className="flex flex-col gap-1 p-4">
         <h2 className="font-medium">Upload review screenshot</h2>
         <p className="text-pretty text-sm text-muted-foreground">
-          When a customer posts on Google, pick the job, choose the stars and upload a screenshot of the review. Good
-          reviews that mention your name earn commission. A verified review with {BAD_REVIEW_MAX_STARS} stars or less
+          When a customer posts on Google, pick the job, choose the stars and upload a screenshot of the review. Each
+          verified {GOOD_REVIEW_STARS}-star review that mentions your name pays {GOOD_REVIEW_BONUS} AED. A verified review
+          with {BAD_REVIEW_MAX_STARS} stars or less
           cuts {BAD_REVIEW_PENALTY} AED from the advisor&apos;s salary.
         </p>
       </div>
@@ -902,7 +910,11 @@ export function ReviewsPanel({
                         </span>
                       ) : (
                         <span className={cn("font-medium", r.mentions_advisor ? "text-primary" : "text-muted-foreground")}>
-                          {r.mentions_advisor ? "Verified · names advisor · commission" : "Verified · no advisor name · no commission"}
+                          {isGoodReview(r)
+                            ? `Verified · 5 stars · names advisor · +${GOOD_REVIEW_BONUS} AED`
+                            : r.mentions_advisor
+                              ? "Verified · names advisor · counts to target"
+                              : "Verified · no advisor name · no commission"}
                         </span>
                       )}
                       <span className="text-muted-foreground">{r.verification_evidence}</span>

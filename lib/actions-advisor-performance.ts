@@ -1,6 +1,8 @@
 "use server"
 
+import { randomUUID } from "node:crypto"
 import { revalidatePath } from "next/cache"
+import { put } from "@vercel/blob"
 import { createServiceClient } from "@/lib/supabase/server"
 import { ctxCan, logCurrent, requirePermission } from "@/lib/rbac/context"
 import {
@@ -198,7 +200,7 @@ export async function revokeAdvisorCommission(input: { userId: string; month: st
 async function achievedFor(userId: string, category: TargetCategory, from: string, toExclusive: string) {
   if (category === "reviews") {
     const reqs = await loadReviewRequests({ from, toExclusive, advisorId: userId })
-    return reqs.filter((r) => r.verified_at).length
+    return reqs.filter((r) => r.verified_at && r.mentions_advisor).length
   }
   if (category === "addon") return 0
   const { rows } = await loadCollections({ from, toExclusive, advisorId: userId })
@@ -324,6 +326,84 @@ export async function recordReviewRequest(jobId: string): Promise<Result<{ link:
   return { ok: true, link: waLink(job.customer_mobile, job.customer_name, settings.google_review_url) }
 }
 
+const PROOF_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"])
+const MAX_PROOF = 8 * 1024 * 1024
+
+/**
+ * The advisor adds the customer's star rating and a screenshot of the Google review for a paid job.
+ * Creates the review record if no WhatsApp request was sent. New proof clears any earlier verification.
+ */
+export async function submitReviewProof(formData: FormData): Promise<Result> {
+  const ctx = await requirePermission("quotations.edit")
+  const jobId = String(formData.get("jobId") ?? "")
+  const rating = Number(formData.get("rating"))
+  const file = formData.get("screenshot")
+  if (!UUID.test(jobId)) return fail("Invalid job.")
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) return fail("Choose 1 to 5 stars.")
+  if (!(file instanceof File) || file.size === 0) return fail("Upload a screenshot of the Google review.")
+  if (!PROOF_TYPES.has(file.type)) return fail("The screenshot must be a photo (JPG, PNG, WEBP or HEIC).")
+  if (file.size > MAX_PROOF) return fail("Screenshot is too large (max 8 MB).")
+
+  const svc = createServiceClient()
+  const [{ data: job }, { data: paid }, { data: existing }] = await Promise.all([
+    svc.from("jobs").select("id, advisor_id, customer_name, customer_mobile").eq("id", jobId).maybeSingle(),
+    svc.from("invoices").select("id").eq("job_id", jobId).eq("status", "paid").limit(1).maybeSingle(),
+    svc.from("review_requests").select("id, advisor_id").eq("job_id", jobId).maybeSingle(),
+  ])
+  if (!job) return fail("Job not found.")
+  if (!paid) return fail("Reviews can only be added after the invoice is paid.")
+  const owner = existing?.advisor_id ?? job.advisor_id
+  if (owner !== ctx.userId && !ctxCan(ctx, "payroll.manage"))
+    return fail("Only the job's advisor or an admin can add this review.")
+
+  let id = existing?.id
+  if (!id) {
+    const { data: row, error } = await svc
+      .from("review_requests")
+      .insert({
+        job_id: job.id,
+        invoice_id: paid.id,
+        advisor_id: job.advisor_id,
+        customer_name: job.customer_name,
+        customer_mobile: job.customer_mobile,
+        channel: "other",
+        status: "delivered",
+        delivered_at: new Date().toISOString(),
+        created_by: ctx.userId,
+      })
+      .select("id")
+      .single()
+    if (error) return fail(error.message)
+    id = row.id
+  }
+
+  const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "jpg"
+  const pathname = `review-proof/${id}/${randomUUID()}.${ext}`
+  try {
+    await put(pathname, file, { access: "private", contentType: file.type, addRandomSuffix: false })
+  } catch (e) {
+    console.error("[v0] review proof upload failed:", e)
+    return fail("Could not upload the screenshot. Try again.")
+  }
+
+  const { error } = await svc
+    .from("review_requests")
+    .update({
+      rating,
+      screenshot_path: pathname,
+      proof_submitted_at: new Date().toISOString(),
+      verified_at: null,
+      verified_by: null,
+      verification_evidence: null,
+      mentions_advisor: false,
+    })
+    .eq("id", id)
+  if (error) return fail(error.message)
+  await logCurrent("review_request.proof", "review_request", id, { job_id: job.id, rating })
+  refresh()
+  return { ok: true }
+}
+
 export async function setReviewDelivery(id: string, status: "sent" | "delivered" | "failed"): Promise<Result> {
   const ctx = await requirePermission("quotations.edit")
   if (!UUID.test(id) || !["sent", "delivered", "failed"].includes(status)) return fail("Invalid request.")
@@ -341,19 +421,29 @@ export async function setReviewDelivery(id: string, status: "sent" | "delivered"
   return { ok: true }
 }
 
-/** Only an admin can verify, and only with written evidence linking the public review to this request. */
-export async function verifyReview(id: string, evidence: string): Promise<Result> {
+/**
+ * Only an admin can verify. A screenshot or written evidence is required.
+ * `mentionsAdvisor` records whether the review names the advisor; only those reviews earn commission.
+ */
+export async function verifyReview(id: string, evidence: string, mentionsAdvisor: boolean): Promise<Result> {
   const ctx = await requirePermission("payroll.manage")
-  const note = evidence.trim().slice(0, 500)
   if (!UUID.test(id)) return fail("Invalid request.")
-  if (note.length < 5) return fail("Describe the evidence (for example, reviewer name and date on Google).")
   const svc = createServiceClient()
+  const { data: req } = await svc.from("review_requests").select("screenshot_path").eq("id", id).maybeSingle()
+  if (!req) return fail("Request not found.")
+  const note = evidence.trim().slice(0, 500) || (req.screenshot_path ? "Screenshot checked" : "")
+  if (note.length < 5) return fail("Describe the evidence (for example, reviewer name and date on Google).")
   const { error } = await svc
     .from("review_requests")
-    .update({ verified_at: new Date().toISOString(), verified_by: ctx.userId, verification_evidence: note })
+    .update({
+      verified_at: new Date().toISOString(),
+      verified_by: ctx.userId,
+      verification_evidence: note,
+      mentions_advisor: mentionsAdvisor === true,
+    })
     .eq("id", id)
   if (error) return fail(error.message)
-  await logCurrent("review_request.verify", "review_request", id, { evidence: note })
+  await logCurrent("review_request.verify", "review_request", id, { evidence: note, mentions_advisor: mentionsAdvisor === true })
   refresh()
   return { ok: true }
 }
@@ -364,7 +454,7 @@ export async function unverifyReview(id: string): Promise<Result> {
   const svc = createServiceClient()
   const { error } = await svc
     .from("review_requests")
-    .update({ verified_at: null, verified_by: null, verification_evidence: null })
+    .update({ verified_at: null, verified_by: null, verification_evidence: null, mentions_advisor: false })
     .eq("id", id)
   if (error) return fail(error.message)
   await logCurrent("review_request.unverify", "review_request", id)

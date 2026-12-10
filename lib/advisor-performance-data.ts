@@ -202,13 +202,18 @@ export interface ReviewRequestRow {
   sent_at: string
   verified_at: string | null
   verification_evidence: string | null
+  rating: number | null
+  screenshot_path: string | null
+  mentions_advisor: boolean
 }
 
 export async function loadReviewRequests(opts: { from: string; toExclusive: string; advisorId?: string }) {
   const svc = createServiceClient()
   let q = svc
     .from("review_requests")
-    .select("id, job_id, advisor_id, customer_name, customer_mobile, channel, status, sent_at, verified_at, verification_evidence")
+    .select(
+      "id, job_id, advisor_id, customer_name, customer_mobile, channel, status, sent_at, verified_at, verification_evidence, rating, screenshot_path, mentions_advisor",
+    )
     .gte("sent_at", opts.from)
     .lt("sent_at", opts.toExclusive)
     .order("sent_at", { ascending: false })

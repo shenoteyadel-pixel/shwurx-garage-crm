@@ -7,6 +7,7 @@ import { MyPayView, type MyPayslip } from "@/components/my-pay-view"
 import { statementFor, type SalaryStaff } from "@/lib/salary-statement"
 import { loadTargetProgress } from "@/lib/target-progress"
 import { loadLedger, openAddonJobIds, syncAddonSales } from "@/lib/addon-sales-data"
+import { loadReviewPenalties } from "@/lib/review-penalty"
 import type { MyUpsell } from "@/components/my-pay-view"
 import {
   RECORD_COLUMNS,
@@ -39,7 +40,7 @@ export default async function MyPayPage({ searchParams }: { searchParams: Promis
 
   // Service client bypasses payroll RLS, so every query below is pinned to the signed-in user's id.
   const svc = createServiceClient()
-  const [profileRes, contractRes, payRes, lastPayRes, historyRes, attSettings, attRes, targetMap, upsellLines, upsellTarget] = await Promise.all([
+  const [profileRes, contractRes, payRes, lastPayRes, historyRes, attSettings, attRes, targetMap, upsellLines, upsellTarget, penalties] = await Promise.all([
     svc.from("profiles").select("id, full_name, role, job_title, employee_id, employment_type").eq("id", userId).maybeSingle(),
     svc.from("employee_salaries").select("monthly_salary, start_date").eq("user_id", userId).maybeSingle(),
     svc
@@ -68,7 +69,9 @@ export default async function MyPayPage({ searchParams }: { searchParams: Promis
     loadTargetProgress(svc, month, userId),
     loadLedger({ advisorId: userId, from, to: nextMonthStart }),
     svc.from("staff_targets").select("monthly_target").eq("user_id", userId).eq("kind", "addon").maybeSingle(),
+    loadReviewPenalties({ from, toExclusive: nextMonthStart, advisorId: userId }),
   ])
+  const penalty = penalties.get(userId)
 
   const liveUpsell = upsellLines.filter((r) => r.status === "approved" || r.status === "completed")
   const sum = (f: (r: (typeof upsellLines)[number]) => number) =>
@@ -141,6 +144,8 @@ export default async function MyPayPage({ searchParams }: { searchParams: Promis
     daysInMonth: days.length,
     daysEmployed: employedDays(days, startDate),
     targets,
+    badReviews: penalty?.count ?? 0,
+    reviewPenalty: penalty?.amount ?? 0,
     attendance: summary
       ? {
           present: summary.present,
@@ -176,6 +181,7 @@ export default async function MyPayPage({ searchParams }: { searchParams: Promis
         upsell={upsell}
         history={history}
         startDate={startDate}
+        badReviews={me.badReviews}
       />
     </AppShell>
   )

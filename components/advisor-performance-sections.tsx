@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { Badge, Button, Card, Input, Select } from "@/components/ui"
 import { cn } from "@/lib/utils"
 import { ReviewProofForm, StarRow } from "@/components/review-proof-form"
+import { BAD_REVIEW_MAX_STARS, BAD_REVIEW_PENALTY, isBadReview } from "@/lib/review-rules"
 import {
   CATEGORY_LABEL,
   PART_SOURCES,
@@ -738,15 +739,65 @@ export function ReviewsPanel({
   const [proofFor, setProofFor] = useState<string | null>(null)
   const nameOf = new Map(advisors.map((a) => [a.id, a.name]))
   const open = candidates.filter((c) => !c.requested && (canVerify || c.advisor_id === selfId))
+  const mine = (advisorId: string | null) => canVerify || advisorId === selfId
+  const uploadTargets = [
+    ...requests
+      .filter((r) => r.job_id && !r.has_screenshot && !r.verified_at && mine(r.advisor_id))
+      .map((r) => ({ jobId: r.job_id as string, label: r.customer_name ?? "Customer", advisorId: r.advisor_id })),
+    ...open.map((c) => ({
+      jobId: c.job_id,
+      label: `${c.job_number ?? "Job"} · ${c.customer_name ?? "Customer"}`,
+      advisorId: c.advisor_id,
+    })),
+  ]
 
   return (
+    <div className="flex flex-col gap-4">
+    <Card>
+      <div className="flex flex-col gap-1 p-4">
+        <h2 className="font-medium">Upload review screenshot</h2>
+        <p className="text-pretty text-sm text-muted-foreground">
+          When a customer posts on Google, pick the job, choose the stars and upload a screenshot of the review. Good
+          reviews that mention your name earn commission. A verified review with {BAD_REVIEW_MAX_STARS} stars or less
+          cuts {BAD_REVIEW_PENALTY} AED from the advisor&apos;s salary.
+        </p>
+      </div>
+      {uploadTargets.length ? (
+        <ul className="flex flex-col divide-y divide-border border-t border-border">
+          {uploadTargets.map((u) => (
+            <li key={u.jobId} className="flex flex-col gap-2 px-4 py-3 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  {u.label}
+                  {canVerify && (
+                    <span className="text-muted-foreground"> · {nameOf.get(u.advisorId ?? "") ?? "Unassigned"}</span>
+                  )}
+                </span>
+                <Button
+                  size="sm"
+                  variant={proofFor === u.jobId ? "ghost" : "primary"}
+                  onClick={() => setProofFor(proofFor === u.jobId ? null : u.jobId)}
+                >
+                  {proofFor === u.jobId ? "Cancel" : "Upload screenshot"}
+                </Button>
+              </div>
+              {proofFor === u.jobId && <ReviewProofForm jobId={u.jobId} onDone={() => setProofFor(null)} />}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="border-t border-border px-4 py-6 text-center text-sm text-muted-foreground">
+          No jobs waiting for a review screenshot.
+        </p>
+      )}
+    </Card>
+
     <Card>
       <div className="flex flex-col gap-1 p-4">
         <h2 className="font-medium">Google review requests</h2>
         <p className="text-pretty text-sm text-muted-foreground">
           Send a request to every paid customer, whatever their experience. No reward is offered and the message asks for
-          honest feedback. When the customer posts, add their stars and a screenshot. A review earns commission only
-          when an admin verifies it and it mentions the advisor by name.
+          honest feedback. A review earns commission only when an admin verifies it and it mentions the advisor by name.
         </p>
       </div>
       <div className="grid grid-cols-2 gap-3 px-4 pb-4 md:grid-cols-4">
@@ -775,14 +826,6 @@ export function ReviewsPanel({
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={pending}
-                  onClick={() => setProofFor(proofFor === c.job_id ? null : c.job_id)}
-                >
-                  Add review
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
                   disabled={pending || !hasReviewLink}
                   onClick={() => {
                     const win = window.open("about:blank", "_blank", "noopener")
@@ -798,7 +841,6 @@ export function ReviewsPanel({
                 </Button>
                 </div>
                 </div>
-                {proofFor === c.job_id && <ReviewProofForm jobId={c.job_id} onDone={() => setProofFor(null)} />}
               </li>
             ))}
           </ul>
@@ -849,27 +891,20 @@ export function ReviewsPanel({
                         View screenshot
                       </a>
                     )}
-                    {r.job_id &&
-                      (canVerify || r.advisor_id === selfId) &&
-                      (proofFor === r.job_id ? (
-                        <ReviewProofForm jobId={r.job_id} onDone={() => setProofFor(null)} />
-                      ) : (
-                        <button
-                          type="button"
-                          className="self-start underline-offset-2 hover:underline"
-                          onClick={() => setProofFor(r.job_id)}
-                        >
-                          {r.has_screenshot ? "Replace review" : "Add stars and screenshot"}
-                        </button>
-                      ))}
                   </div>
                 </td>
                 <td className="px-4 py-2">
                   {r.verified_at ? (
                     <div className="flex flex-col gap-1 text-xs">
-                      <span className={cn("font-medium", r.mentions_advisor ? "text-primary" : "text-muted-foreground")}>
-                        {r.mentions_advisor ? "Verified · names advisor · commission" : "Verified · no advisor name · no commission"}
-                      </span>
+                      {isBadReview(r) ? (
+                        <span className="font-medium text-destructive">
+                          Bad review · {BAD_REVIEW_PENALTY} AED cut from salary
+                        </span>
+                      ) : (
+                        <span className={cn("font-medium", r.mentions_advisor ? "text-primary" : "text-muted-foreground")}>
+                          {r.mentions_advisor ? "Verified · names advisor · commission" : "Verified · no advisor name · no commission"}
+                        </span>
+                      )}
                       <span className="text-muted-foreground">{r.verification_evidence}</span>
                       {canVerify && (
                         <button
@@ -932,6 +967,7 @@ export function ReviewsPanel({
         </table>
       </div>
     </Card>
+    </div>
   )
 }
 

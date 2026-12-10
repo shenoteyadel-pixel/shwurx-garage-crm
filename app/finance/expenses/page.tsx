@@ -14,6 +14,7 @@ import {
   type AttendanceRecord,
 } from "@/lib/attendance"
 import { loadTargetProgress } from "@/lib/target-progress"
+import { loadReviewPenalties } from "@/lib/review-penalty"
 import type { PayrollRules } from "@/lib/salary-statement"
 
 export const metadata = { title: "Expenses & Salaries · SHWURX Auto Service Center" }
@@ -72,7 +73,11 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
     buildSummaries(tracked, (attRes.data ?? []) as AttendanceRecord[], attSettings, days, localDate()).map((s) => [s.userId, s]),
   )
   const contractSalary = new Map((salaryRes.data ?? []).map((s: any) => [s.user_id as string, Number(s.monthly_salary) || 0]))
-  const targets = await loadTargetProgress(supabase, month)
+  const nextMonthStart = `${mo === 12 ? y + 1 : y}-${String(mo === 12 ? 1 : mo + 1).padStart(2, "0")}-01`
+  const [targets, penalties] = await Promise.all([
+    loadTargetProgress(supabase, month),
+    loadReviewPenalties({ from, toExclusive: nextMonthStart }),
+  ])
   const rules: PayrollRules = {
     basisDays: basisDaysFor(attSettings, days),
     absenceFactor: attSettings.absence_deduction_days,
@@ -147,6 +152,8 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
       daysInMonth: days.length,
       daysEmployed: employedDays(days, startDates.get(s.id)),
       targets: targets.get(s.id) ?? [],
+      badReviews: penalties.get(s.id)?.count ?? 0,
+      reviewPenalty: penalties.get(s.id)?.amount ?? 0,
     }
   })
 

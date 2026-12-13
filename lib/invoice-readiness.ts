@@ -1,9 +1,17 @@
 import "server-only"
 import { createServiceClient } from "@/lib/supabase/server"
 
-type SnapItem = { key?: string; kind?: string }
+type SnapItem = { key?: string; kind?: string; name?: string; description?: string; label?: string }
 
 const blank = (v: unknown) => v == null || String(v).trim() === ""
+
+// Advisors often add an inspection or diagnostic charge as a "part" line.
+// It is billable work, not something to buy, so it counts as labour and
+// never waits on a parts receipt.
+const SERVICE_LINE = /\b(inspection|inspect|diagnos\w*|scan(ning)?|check[- ]?up|health check)\b/i
+const isServiceName = (name: unknown) => SERVICE_LINE.test(String(name ?? ""))
+const isLabourItem = (i: SnapItem) =>
+  i.kind === "labor" || isServiceName(i.name ?? i.description ?? i.label)
 
 /**
  * Everything that must be finished before a job can be invoiced. Returns a
@@ -74,7 +82,7 @@ export async function getInvoiceBlockers(jobId: string): Promise<string[]> {
     const approved = (requests ?? []).filter((r) => r.status === "approved" || r.status === "partial")
     const labour = approved.flatMap((r) =>
       (((r.snapshot ?? {}) as { items?: SnapItem[] }).items ?? [])
-        .filter((i) => i.kind === "labor")
+        .filter(isLabourItem)
         .map((i) => ({ requestId: r.id as string, key: i.key })),
     )
     if (!labour.length) {
@@ -110,12 +118,12 @@ export async function getInvoiceBlockers(jobId: string): Promise<string[]> {
     }
   }
 
-  const pending = (parts ?? []).filter((p) => p.status !== "received")
+  const pending = (parts ?? []).filter((p) => p.status !== "received" && !isServiceName(p.part_name))
   if (pending.length) {
     const names = pending.slice(0, 3).map((p) => p.part_name || "Part").join(", ")
     const more = pending.length > 3 ? ` and ${pending.length - 3} more` : ""
     blockers.push(
-      `${pending.length} part(s) are not received yet: ${names}${more}. If one of these is a service (like an inspection) and not a part to buy, remove it from Parts on the job card.`,
+      `${pending.length} part(s) are not received yet: ${names}${more}. Mark them received on the job card, or remove them if they were not used.`,
     )
   }
 

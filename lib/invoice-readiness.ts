@@ -13,6 +13,66 @@ const isServiceName = (name: unknown) => SERVICE_LINE.test(String(name ?? ""))
 const isLabourItem = (i: SnapItem) =>
   i.kind === "labor" || isServiceName(i.name ?? i.description ?? i.label)
 
+const norm = (v: unknown) => String(v ?? "").trim().toLowerCase().replace(/\s+/g, " ")
+
+type ApprovalRow = { id: string; status: string; snapshot: unknown }
+type Db = ReturnType<typeof createServiceClient>
+
+/**
+ * Names of every part line the customer actually approved, across all
+ * approved quotations for the job. Null when nothing is approved yet.
+ */
+async function approvedPartNames(db: Db, requests: ApprovalRow[]): Promise<Set<string> | null> {
+  const approved = requests.filter((r) => r.status === "approved" || r.status === "partial")
+  if (!approved.length) return null
+  const { data: decisions } = await db
+    .from("approval_item_decisions")
+    .select("approval_request_id, item_key, decision")
+    .in(
+      "approval_request_id",
+      approved.map((r) => r.id),
+    )
+  const rejected = new Set(
+    (decisions ?? []).filter((d) => d.decision === "rejected").map((d) => `${d.approval_request_id}:${d.item_key}`),
+  )
+  const names = new Set<string>()
+  for (const r of approved) {
+    for (const i of ((r.snapshot ?? {}) as { items?: SnapItem[] }).items ?? []) {
+      if (i.kind === "labor" || (i.key && rejected.has(`${r.id}:${i.key}`))) continue
+      const n = norm(i.name ?? i.description ?? i.label)
+      if (n) names.add(n)
+    }
+  }
+  return names
+}
+
+export type RecommendedPart = { id: string; name: string; status: string }
+
+/**
+ * Parts on the job card that the customer did not approve on any quotation
+ * and that have not been received, e.g. repairs found during an inspection.
+ * They are recommendations: they do not block the invoice and can be moved
+ * to a new job card if the customer decides to do the repair.
+ */
+export async function getRecommendedParts(jobId: string): Promise<RecommendedPart[]> {
+  const db = createServiceClient()
+  const [{ data: requests }, { data: parts }] = await Promise.all([
+    db.from("approval_requests").select("id, status, snapshot").eq("job_id", jobId).neq("status", "superseded"),
+    db
+      .from("parts_requests")
+      .select("id, part_name, status")
+      .eq("job_id", jobId)
+      .is("deleted_at", null)
+      .is("returned_at", null)
+      .neq("status", "received"),
+  ])
+  const approved = await approvedPartNames(db, (requests ?? []) as ApprovalRow[])
+  if (!approved) return []
+  return (parts ?? [])
+    .filter((p) => !isServiceName(p.part_name) && !approved.has(norm(p.part_name)))
+    .map((p) => ({ id: p.id as string, name: (p.part_name as string) || "Part", status: p.status as string }))
+}
+
 /**
  * Everything that must be finished before a job can be invoiced. Returns a
  * list of human-readable blockers; an empty list means the job is ready.
@@ -118,7 +178,15 @@ export async function getInvoiceBlockers(jobId: string): Promise<string[]> {
     }
   }
 
-  const pending = (parts ?? []).filter((p) => p.status !== "received" && !isServiceName(p.part_name))
+  // Parts the customer never approved are recommendations (e.g. found during
+  // an inspection) and are not billed on this job, so they do not block it.
+  const approvedNames = await approvedPartNames(db, (requests ?? []) as ApprovalRow[])
+  const pending = (parts ?? []).filter(
+    (p) =>
+      p.status !== "received" &&
+      !isServiceName(p.part_name) &&
+      (!approvedNames || approvedNames.has(norm(p.part_name))),
+  )
   if (pending.length) {
     const names = pending.slice(0, 3).map((p) => p.part_name || "Part").join(", ")
     const more = pending.length > 3 ? ` and ${pending.length - 3} more` : ""

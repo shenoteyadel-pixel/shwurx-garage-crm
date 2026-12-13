@@ -34,6 +34,8 @@ import { InspectionPanel } from "@/components/inspection/inspection-panel"
 import { FullInspectionPanel, type FullInspectionData } from "@/components/inspection/full-inspection-panel"
 import { JobTypeSwitch } from "@/components/job-type-switch"
 import { ComebackBanner, CreateComebackButton, type ComebackInfo } from "@/components/comeback-panel"
+import { TransferRecommendedParts } from "@/components/transfer-recommended-parts"
+import { getRecommendedParts } from "@/lib/invoice-readiness"
 import { loadActiveContracts } from "@/lib/contract-claims"
 import { ShieldCheck as ContractIcon } from "lucide-react"
 import { normalizeChecklist, type JobType } from "@/lib/full-inspection-config"
@@ -317,6 +319,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
     (sessionCtx?.permissions.has("quotations.view") ?? false) ||
     (sessionCtx?.permissions.has("quotations.edit") ?? false)
   const canCreateComeback = sessionCtx?.permissions.has("jobs.create") ?? false
+  const recommendedParts = canCreateComeback ? await getRecommendedParts(job.id) : []
   const canSeeAddonCost = (sessionCtx?.permissions.has("reports.financial") || sessionCtx?.permissions.has("settings.manage")) ?? false
   const rawAddonPanel = canSeeQuotation
     ? await loadJobAddonPanel({
@@ -675,9 +678,10 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
           value={(isInspectionOnly ? "inspection_only" : "repair") as JobType}
           canEdit={canSetJobType}
         />
-        {canCreateComeback && !comebackInfo && (
-          <div className="ml-auto">
-            <CreateComebackButton jobId={job.id} isOwner={isOwner} />
+        {canCreateComeback && (recommendedParts.length > 0 || !comebackInfo) && (
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <TransferRecommendedParts jobId={job.id} parts={recommendedParts} />
+            {!comebackInfo && <CreateComebackButton jobId={job.id} isOwner={isOwner} />}
           </div>
         )}
       </div>

@@ -15,7 +15,8 @@ import {
 } from "@/lib/attendance"
 import { loadTargetProgress } from "@/lib/target-progress"
 import { loadReviewPenalties } from "@/lib/review-penalty"
-import type { PayrollRules } from "@/lib/salary-statement"
+import { loadLedger } from "@/lib/addon-sales-data"
+import { r2, type PayrollRules, type UpsellPay } from "@/lib/salary-statement"
 
 export const metadata = { title: "Expenses & Salaries · SHWURX Auto Service Center" }
 
@@ -74,10 +75,22 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
   )
   const contractSalary = new Map((salaryRes.data ?? []).map((s: any) => [s.user_id as string, Number(s.monthly_salary) || 0]))
   const nextMonthStart = `${mo === 12 ? y + 1 : y}-${String(mo === 12 ? 1 : mo + 1).padStart(2, "0")}-01`
-  const [targets, penalties] = await Promise.all([
+  const [targets, penalties, upsellLines] = await Promise.all([
     loadTargetProgress(supabase, month),
     loadReviewPenalties({ from, toExclusive: nextMonthStart }),
+    loadLedger({ from, to: nextMonthStart }),
   ])
+  const upsellByAdvisor = new Map<string, UpsellPay>()
+  for (const r of upsellLines) {
+    if (!r.advisor_id || (r.status !== "approved" && r.status !== "completed")) continue
+    if (r.commission.status === "reversed") continue
+    const u = upsellByAdvisor.get(r.advisor_id) ?? { sales: 0, readyToPay: 0, waiting: 0, paidOut: 0 }
+    u.sales += 1
+    if (r.payout) u.paidOut = r2(u.paidOut + (Number(r.payout.amount) || 0))
+    else u.readyToPay = r2(u.readyToPay + r.commission.earned)
+    u.waiting = r2(u.waiting + r.commission.pending)
+    upsellByAdvisor.set(r.advisor_id, u)
+  }
   const rules: PayrollRules = {
     basisDays: basisDaysFor(attSettings, days),
     absenceFactor: attSettings.absence_deduction_days,
@@ -156,6 +169,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
       reviewPenalty: penalties.get(s.id)?.amount ?? 0,
       goodReviews: penalties.get(s.id)?.goodCount ?? 0,
       reviewBonus: penalties.get(s.id)?.bonus ?? 0,
+      upsell: upsellByAdvisor.get(s.id) ?? null,
     }
   })
 

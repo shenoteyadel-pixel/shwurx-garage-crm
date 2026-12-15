@@ -71,6 +71,17 @@ export interface SalaryStaff {
   /** Verified 5-star Google reviews naming the advisor this month and the total bonus for them. */
   goodReviews?: number
   reviewBonus?: number
+  /** Upsell commission this month. It is paid from the upsell payouts screen, so it is shown beside the salary, not inside it. */
+  upsell?: UpsellPay | null
+}
+
+export interface UpsellPay {
+  sales: number
+  /** Fully earned (customer paid) and not paid out yet. */
+  readyToPay: number
+  /** Approved or invoiced but the customer has not paid in full yet. */
+  waiting: number
+  paidOut: number
 }
 
 export interface PayrollRules {

@@ -76,6 +76,19 @@ const TEXT = {
     readOnly: "You can view salaries but do not have permission to pay them.",
     noStaff: "No active staff.",
     employees: "{n} staff",
+    targetCommission: "Target commission",
+    reviewBonus: "Google review bonus",
+    reviewBonusDetail: "{n} five-star review(s)",
+    badReviewCut: "Bad Google reviews",
+    badReviewDetail: "{n} review(s)",
+    commissionTotal: "Commission total",
+    savedNote: "Paid payslip: saved total. Lines above show this month's live figures.",
+    upsellTitle: "Upsell commission (paid separately)",
+    upsellSales: "{n} upsell sale(s)",
+    upsellReady: "Ready to pay",
+    upsellWaiting: "Waiting for customer payment",
+    upsellPaid: "Already paid out",
+    totalToAdvisor: "Salary + upsell ready to pay",
   },
   ar: {
     conclusion: "خلاصة الرواتب",
@@ -132,6 +145,19 @@ const TEXT = {
     readOnly: "يمكنك عرض الرواتب لكن لا تملك صلاحية الدفع.",
     noStaff: "لا يوجد موظفون نشطون.",
     employees: "{n} موظف",
+    targetCommission: "عمولة الهدف",
+    reviewBonus: "مكافأة تقييم جوجل",
+    reviewBonusDetail: "{n} تقييم خمس نجوم",
+    badReviewCut: "تقييمات جوجل السيئة",
+    badReviewDetail: "{n} تقييم",
+    commissionTotal: "إجمالي العمولة",
+    savedNote: "قسيمة مدفوعة: الإجمالي محفوظ. الأسطر أعلاه أرقام هذا الشهر الحالية.",
+    upsellTitle: "عمولة البيع الإضافي (تُدفع منفصلة)",
+    upsellSales: "{n} عملية بيع إضافي",
+    upsellReady: "جاهزة للدفع",
+    upsellWaiting: "بانتظار دفع العميل",
+    upsellPaid: "مدفوعة مسبقاً",
+    totalToAdvisor: "الراتب + البيع الإضافي الجاهز",
   },
 }
 
@@ -279,8 +305,20 @@ export function SalaryConclusion({
                       <Line label={t.base} value={st.base} L={L} />
                       <Line label={t.allowances} value={st.allowances} L={L} />
                       <Line label={t.overtime} value={st.overtime} L={L} />
-                      <Line label={t.commission} value={st.commission} L={L} />
+                      <Line
+                        label={t.targetCommission}
+                        value={r2((s.targets ?? []).reduce((a, x) => a + x.commission, 0))}
+                        L={L}
+                      />
                       <TargetDetail targets={s.targets} t={t} L={L} />
+                      <Line
+                        label={t.reviewBonus}
+                        detail={s.goodReviews ? t.reviewBonusDetail.replace("{n}", String(s.goodReviews)) : undefined}
+                        value={s.reviewBonus ?? 0}
+                        L={L}
+                      />
+                      <Line label={t.commissionTotal} value={st.commission} L={L} />
+                      {s.payment ? <p className="text-xs leading-relaxed text-muted-foreground">{t.savedNote}</p> : null}
                       <Line label={t.gross} value={st.gross} L={L} strong />
                     </div>
                     <div className="flex flex-col gap-1.5">
@@ -302,9 +340,28 @@ export function SalaryConclusion({
                         value={-st.late}
                         L={L}
                       />
-                      <Line label={t.other} value={-st.other} L={L} />
+                      {s.badReviews ? (
+                        <Line
+                          label={t.badReviewCut}
+                          detail={t.badReviewDetail.replace("{n}", String(s.badReviews))}
+                          value={-Math.min(st.other, s.reviewPenalty ?? 0)}
+                          L={L}
+                        />
+                      ) : null}
+                      <Line label={t.other} value={-r2(Math.max(0, st.other - (s.badReviews ? (s.reviewPenalty ?? 0) : 0)))} L={L} />
                       <Line label={t.finalAmount} value={st.final} L={L} strong accent />
                     </div>
+                    {s.upsell ? (
+                      <div className="flex flex-col gap-1.5 rounded-md border border-border p-3 md:col-span-2">
+                        <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                          {t.upsellTitle} · {t.upsellSales.replace("{n}", String(s.upsell.sales))}
+                        </span>
+                        <Line label={t.upsellReady} value={s.upsell.readyToPay} L={L} />
+                        <Line label={t.upsellWaiting} value={s.upsell.waiting} L={L} />
+                        <Line label={t.upsellPaid} value={s.upsell.paidOut} L={L} />
+                        <Line label={t.totalToAdvisor} value={r2(st.final + s.upsell.readyToPay)} L={L} strong accent />
+                      </div>
+                    ) : null}
                   </div>
                 )}
               </Card>

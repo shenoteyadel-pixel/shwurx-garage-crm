@@ -130,26 +130,19 @@ export function PartsManager({
               Send to quotation
             </Button>
           )}
-          {!locked && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setPickingStock((s) => !s)
-                setAdding(false)
-              }}
-            >
-              <Boxes className="h-3.5 w-3.5" /> From stock
-            </Button>
-          )}
           <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={() => {
-              setAdding((a) => !a)
-              setPickingStock(false)
+              if (adding || pickingStock) {
+                setAdding(false)
+                setPickingStock(false)
+              } else if (!locked) {
+                setPickingStock(true)
+              } else {
+                setAdding(true)
+              }
             }}
           >
             <Plus className="h-3.5 w-3.5" /> Add part
@@ -178,6 +171,10 @@ export function PartsManager({
             setPickingStock(false)
             setFeedback({ tone: "ok", text })
           }}
+          onManual={() => {
+            setPickingStock(false)
+            setAdding(true)
+          }}
         />
       )}
 
@@ -194,6 +191,22 @@ export function PartsManager({
           }}
           className="mb-4 grid gap-2 rounded-lg border border-border bg-background/40 p-3 sm:grid-cols-2"
         >
+          <div className="flex items-center justify-between gap-2 sm:col-span-2">
+            <p className="text-xs font-medium text-muted-foreground">New part (not in stock)</p>
+            {!locked && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setAdding(false)
+                  setPickingStock(true)
+                }}
+              >
+                <Boxes className="h-3.5 w-3.5" /> Search stock
+              </Button>
+            )}
+          </div>
           <Input name="part_name" required placeholder="Part name" className="sm:col-span-2" />
           <Input name="quantity" type="number" min="1" defaultValue="1" placeholder="Qty" />
           <Input name="supplier" placeholder="Supplier" />

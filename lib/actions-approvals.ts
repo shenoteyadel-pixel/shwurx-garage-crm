@@ -1,6 +1,7 @@
 "use server"
 
 import { createClient, createServiceClient } from "@/lib/supabase/server"
+import { customerUnitPrices } from "@/lib/stock-sale-price"
 import { requirePermission, getSessionContext, ctxCan } from "@/lib/rbac/context"
 import { checkWorkAuthorization } from "@/lib/work-authorization"
 import { VAT_RATE } from "@/lib/constants"
@@ -352,7 +353,7 @@ export async function sendPartsAsAdditionalWork(
 
   const { data: parts } = await svc
     .from("parts_requests")
-    .select("part_name, quantity, cost")
+    .select("part_name, quantity, cost, supplier, oem_number")
     .eq("job_id", jobId)
     .is("deleted_at", null)
     .order("created_at")
@@ -374,14 +375,15 @@ export async function sendPartsAsAdditionalWork(
 
   const fresh = parts.filter((p) => !quoted.has(String(p.part_name || "").trim().toLowerCase()))
   if (!fresh.length) return { ok: false, error: "nothing_new" }
+  const prices = await customerUnitPrices(svc, fresh)
 
   return createAdditionalWorkRequest(jobId, {
     title: "Additional parts",
-    items: fresh.map((p) => ({
+    items: fresh.map((p, i) => ({
       kind: "part" as const,
       name: p.part_name || "Part",
       quantity: Number(p.quantity) || 1,
-      unit_price: Number(p.cost) || 0,
+      unit_price: prices[i],
     })),
   })
 }

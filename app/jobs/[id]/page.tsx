@@ -119,7 +119,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
   // Advisors can't read inventory under RLS (no parts.view), but they still take
   // consumables (sprays, Wurth liquids) from stock for the car. takePartFromStock
   // authorises the movement per job, so list stock with the service client and
-  // only non-price columns, for staff who can work on this job.
+  // only the customer sale price (never cost), for staff who can work on this job.
   const canTakeStock = ctxCanAny(await getSessionContext(), ["jobs.update_status", "parts.request"])
   const stockDb = createServiceClient()
 
@@ -140,12 +140,12 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
     canTakeStock
       ? stockDb
           .from("inventory_items")
-          .select("id, name, sku, oem_part_number, supplier_part_number, supplier_id, quantity, unit")
+          .select("id, name, sku, oem_part_number, supplier_part_number, supplier_id, quantity, unit, sale_price")
           .is("deleted_at", null)
           .gt("quantity", 0)
           .order("name")
           .limit(2000)
-      : Promise.resolve({ data: [] as { id: string; name: string | null; sku: string | null; oem_part_number: string | null; supplier_part_number: string | null; supplier_id: string | null; quantity: number | null; unit: string | null }[] }),
+      : Promise.resolve({ data: [] as { id: string; name: string | null; sku: string | null; oem_part_number: string | null; supplier_part_number: string | null; supplier_id: string | null; quantity: number | null; unit: string | null; sale_price: number | null }[] }),
   ])
   const stockSupplierIds = [...new Set((inStockRows ?? []).map((r) => r.supplier_id).filter(Boolean))] as string[]
   const { data: stockSuppliers } = stockSupplierIds.length
@@ -161,6 +161,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
       supplier: r.supplier_id ? stockSupplierName.get(r.supplier_id as string) ?? "" : "",
       quantity: Number(r.quantity) || 0,
       unit: String(r.unit || "pcs"),
+      salePrice: Number(r.sale_price) || 0,
     }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.supplier.localeCompare(b.supplier))
   const catalogMap = new Map<string, CatalogPart>()

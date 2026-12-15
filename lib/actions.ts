@@ -4,6 +4,7 @@ import { nextJobNumber } from "@/lib/job-number"
 import { logCurrent } from "@/lib/rbac/context"
 
 import { createClient, createServiceClient } from "@/lib/supabase/server"
+import { customerUnitPrices } from "@/lib/stock-sale-price"
 import { checkWorkAuthorization } from "@/lib/work-authorization"
 import { requiredScopeForMove } from "@/lib/work-authorization-rules"
 import { pricesMatch, quoteUnitPrice } from "@/lib/parts-catalog"
@@ -1155,11 +1156,13 @@ export async function sendPartsToQuotation(jobId: string) {
   // Active parts requests for this job.
   const { data: parts, error: partsErr } = await supabase
     .from("parts_requests")
-    .select("part_name, quantity, cost, notes, part_condition, warranty_days")
+    .select("part_name, quantity, cost, notes, part_condition, warranty_days, supplier, oem_number")
     .eq("job_id", jobId)
     .is("deleted_at", null)
     .order("created_at")
   if (partsErr) throw new Error(partsErr.message)
+  const customerPrices = await customerUnitPrices(createServiceClient(), parts ?? [])
+  const priceByPart = new Map((parts ?? []).map((p, i) => [p, customerPrices[i]]))
 
   const existingPartNames = new Set(
     existingItems.filter((i) => i.kind === "part").map((i) => i.name.trim().toLowerCase()),
@@ -1175,10 +1178,10 @@ export async function sendPartsToQuotation(jobId: string) {
     .map((p) => ({
       kind: "part",
       name: p.part_name,
-      part_number: "",
+      part_number: p.oem_number ?? "",
       detail: p.notes ?? "",
       quantity: Number(p.quantity) || 1,
-      unit_price: Number(p.cost) || 0,
+      unit_price: priceByPart.get(p) ?? (Number(p.cost) || 0),
       labour_hours: 0,
       labour_rate: 0,
       discount: 0,

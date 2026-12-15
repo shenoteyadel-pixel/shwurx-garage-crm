@@ -88,7 +88,7 @@ export async function getInvoiceBlockers(jobId: string): Promise<string[]> {
     db
       .from("jobs")
       .select(
-        "customer_name, customer_mobile, vehicle_make, vehicle_model, plate_number, vin, complaint, diagnosis, master_technician_id, advisor_id",
+        "customer_name, customer_mobile, vehicle_make, vehicle_model, plate_number, vin, complaint, diagnosis, master_technician_id, advisor_id, comeback_of",
       )
       .eq("id", jobId)
       .maybeSingle(),
@@ -136,7 +136,8 @@ export async function getInvoiceBlockers(jobId: string): Promise<string[]> {
         ? "The customer rejected the quotation."
         : "The customer has not approved the quotation yet.",
     )
-  } else {
+  } else if (!job.comeback_of) {
+    // A comeback is rework on an earlier job, so it is invoiced without labour.
     // Add-on approvals (e.g. an extra part) often carry no labour, so labour
     // is checked across every approved request for the job, not just the latest.
     const approved = (requests ?? []).filter((r) => r.status === "approved" || r.status === "partial")

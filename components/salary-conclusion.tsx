@@ -89,6 +89,7 @@ const TEXT = {
     upsellWaiting: "Waiting for customer payment",
     upsellPaid: "Already paid out",
     totalToAdvisor: "Salary + upsell ready to pay",
+    howCalculated: "How this month is calculated",
   },
   ar: {
     conclusion: "خلاصة الرواتب",
@@ -158,6 +159,7 @@ const TEXT = {
     upsellWaiting: "بانتظار دفع العميل",
     upsellPaid: "مدفوعة مسبقاً",
     totalToAdvisor: "الراتب + البيع الإضافي الجاهز",
+    howCalculated: "طريقة حساب هذا الشهر",
   },
 }
 
@@ -569,6 +571,41 @@ function SalaryForm({
     <form onSubmit={submit} className="flex flex-col gap-4 border-t border-border pt-4">
       <input type="hidden" name="user_id" value={s.userId} />
       <input type="hidden" name="period_month" value={month} />
+
+      <section className="flex flex-col gap-2 rounded-lg border border-border p-3" aria-label={t.howCalculated}>
+        <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t.howCalculated}</h3>
+        <Line
+          label={t.targetCommission}
+          value={r2((s.targets ?? []).reduce((a, x) => a + x.commission, 0))}
+          L={L}
+        />
+        <TargetDetail targets={s.targets} t={t} L={L} />
+        <Line
+          label={t.reviewBonus}
+          detail={s.goodReviews ? t.reviewBonusDetail.replace("{n}", String(s.goodReviews)) : undefined}
+          value={s.reviewBonus ?? 0}
+          L={L}
+        />
+        <Line label={t.commissionTotal} value={est.commission} L={L} strong />
+        {s.badReviews ? (
+          <Line
+            label={t.badReviewCut}
+            detail={t.badReviewDetail.replace("{n}", String(s.badReviews))}
+            value={-(s.reviewPenalty ?? 0)}
+            L={L}
+          />
+        ) : null}
+        {s.upsell ? (
+          <div className="flex flex-col gap-1.5 border-t border-border pt-2">
+            <span className="text-xs text-muted-foreground">
+              {t.upsellTitle} · {t.upsellSales.replace("{n}", String(s.upsell.sales))}
+            </span>
+            <Line label={t.upsellReady} value={s.upsell.readyToPay} L={L} />
+            <Line label={t.upsellWaiting} value={s.upsell.waiting} L={L} />
+            <Line label={t.upsellPaid} value={s.upsell.paidOut} L={L} />
+          </div>
+        ) : null}
+      </section>
 
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">{t.earnings}</legend>

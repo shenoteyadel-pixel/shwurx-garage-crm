@@ -199,6 +199,7 @@ const ROLE_MENUS: Record<string, readonly string[]> = {
     "/gate-pass",
     "/attendance",
     "/me",
+    "/my-performance",
     "/my-addon-sales",
   ],
   parts: PURCHASER_MENU,

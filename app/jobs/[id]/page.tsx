@@ -35,6 +35,7 @@ import { FullInspectionPanel, type FullInspectionData } from "@/components/inspe
 import { JobTypeSwitch } from "@/components/job-type-switch"
 import { ComebackBanner, CreateComebackButton, type ComebackInfo } from "@/components/comeback-panel"
 import { TransferRecommendedParts } from "@/components/transfer-recommended-parts"
+import { JobReviewBox, type JobReview } from "@/components/job-review-box"
 import { getRecommendedParts } from "@/lib/invoice-readiness"
 import { loadActiveContracts } from "@/lib/contract-claims"
 import { ShieldCheck as ContractIcon } from "lucide-react"
@@ -288,6 +289,25 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
     .eq("is_deposit", true)
     .order("created_at", { ascending: false })
   const sessionCtx = await getSessionContext()
+  const { data: reviewRow } = await createServiceClient()
+    .from("review_requests")
+    .select("advisor_id, rating, screenshot_path, verified_at, mentions_advisor, status")
+    .eq("job_id", id)
+    .maybeSingle()
+  const jobReview: JobReview = reviewRow
+    ? {
+        rating: reviewRow.rating,
+        hasScreenshot: Boolean(reviewRow.screenshot_path),
+        verifiedAt: reviewRow.verified_at,
+        mentionsAdvisor: reviewRow.mentions_advisor,
+        status: reviewRow.status,
+      }
+    : null
+  const jobIsPaid = (jobInvoices ?? []).some((i) => i.status === "paid")
+  const canUploadReview =
+    (sessionCtx?.permissions.has("payroll.manage") ?? false) ||
+    ((sessionCtx?.permissions.has("quotations.edit") ?? false) &&
+      (reviewRow?.advisor_id ?? job.advisor_id) === sessionCtx?.userId)
   const canTakeDeposit =
     (sessionCtx?.permissions.has("payments.record") || sessionCtx?.permissions.has("quotations.edit")) ?? false
   const hasActiveInvoice = (jobInvoices ?? []).some((i) => i.status !== "cancelled")
@@ -685,6 +705,8 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
           </div>
         )}
       </div>
+
+      <JobReviewBox jobId={job.id} review={jobReview} isPaid={jobIsPaid} canUpload={canUploadReview} />
 
       {carContracts.length > 0 && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm">

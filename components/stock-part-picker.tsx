@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { Loader2, PackageCheck, Search } from "lucide-react"
 import { Button, Input } from "@/components/ui"
 import { takePartFromStock } from "@/lib/actions-stock-job"
-import { cn } from "@/lib/utils"
+import { cn, formatCurrency } from "@/lib/utils"
 
 export type StockOption = {
   id: string
@@ -15,16 +15,19 @@ export type StockOption = {
   supplier: string
   quantity: number
   unit: string
+  salePrice: number
 }
 
 export function StockPartPicker({
   jobId,
   items,
   onDone,
+  onManual,
 }: {
   jobId: string
   items: StockOption[]
   onDone: (message: string) => void
+  onManual?: () => void
 }) {
   const router = useRouter()
   const [query, setQuery] = React.useState("")
@@ -95,8 +98,13 @@ export function StockPartPicker({
                   </span>
                 )}
               </span>
-              <span className="shrink-0 text-xs text-muted-foreground">
-                {i.quantity} {i.unit} in stock
+              <span className="flex shrink-0 flex-col items-end text-xs">
+                <span className="font-medium text-foreground">
+                  {i.salePrice > 0 ? `${formatCurrency(i.salePrice)} / ${i.unit}` : "No sale price"}
+                </span>
+                <span className="text-muted-foreground">
+                  {i.quantity} {i.unit} in stock
+                </span>
               </span>
             </button>
           </li>
@@ -105,7 +113,21 @@ export function StockPartPicker({
 
       {error && <p className="text-xs text-red-300">{error}</p>}
 
+      {selected && (
+        <p className="text-xs text-muted-foreground">
+          Customer price:{" "}
+          <span className="font-medium text-foreground">
+            {selected.salePrice > 0 ? formatCurrency(selected.salePrice * (Number(qty) || 0)) : "not set in stock"}
+          </span>
+        </p>
+      )}
+
       <div className="flex flex-wrap items-end justify-end gap-2">
+        {onManual && (
+          <Button type="button" variant="ghost" size="sm" onClick={onManual} className="mr-auto">
+            Not in stock? Add a new part
+          </Button>
+        )}
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
           Qty
           <Input

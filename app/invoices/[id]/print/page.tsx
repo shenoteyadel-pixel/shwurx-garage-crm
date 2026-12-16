@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation"
-import { createClient } from "@/lib/supabase/server"
+import { createClient, createServiceClient } from "@/lib/supabase/server"
 import { getSettings } from "@/lib/settings"
 import { loadInvoiceComments } from "@/lib/invoice-comments"
 import { DocHeader, DocFooter, DocWatermark, DocBrandStrip } from "@/components/doc-header"
@@ -17,11 +17,20 @@ export default async function InvoicePrintPage({ params }: { params: Promise<{ i
   } = await supabase.auth.getUser()
   if (!user) redirect("/auth/login")
 
-  const [settings, { data: inv }] = await Promise.all([
+  const [settings, { data: ownInv }, { data: salesOrder }] = await Promise.all([
     getSettings(),
     supabase.from("invoices").select("*, invoice_items(*)").eq("id", id).maybeSingle(),
+    supabase.from("parts_sales_orders").select("id").eq("invoice_id", id).maybeSingle(),
   ])
+  // Parts-sales staff may not have invoices.view; the sales order's own RLS
+  // already proved they can see this sale, so load its invoice server-side.
+  let inv = ownInv
+  if (!inv && salesOrder) {
+    const { data } = await createServiceClient().from("invoices").select("*, invoice_items(*)").eq("id", id).maybeSingle()
+    inv = data
+  }
   if (!inv) notFound()
+  const backHref = salesOrder ? `/parts-sales/${salesOrder.id}` : `/invoices/${id}`
   const [comments, loyalty] = await Promise.all([
     loadInvoiceComments([id]),
     inv.status === "cancelled" ? Promise.resolve(null) : getLoyaltyInvoiceSummary(supabase, id),
@@ -45,12 +54,13 @@ export default async function InvoicePrintPage({ params }: { params: Promise<{ i
     }
   }
   const billedTrn = company?.trn || inv.customer_trn
+  const billedLicense = company?.trade_license || inv.customer_trade_license
 
   return (
     <main className="min-h-screen bg-neutral-200 py-8 print:bg-white print:py-0">
       <div className="mx-auto mb-4 flex max-w-[820px] items-center justify-between px-4 print:hidden">
-        <a href={`/invoices/${id}`} className="text-sm text-neutral-600 hover:text-neutral-900">
-          ← Back to invoice
+        <a href={backHref} className="text-sm text-neutral-600 hover:text-neutral-900">
+          {salesOrder ? "← Back to sale" : "← Back to invoice"}
         </a>
         <PrintButton />
       </div>
@@ -70,11 +80,14 @@ export default async function InvoicePrintPage({ params }: { params: Promise<{ i
             {company?.company_name && <div className="font-semibold">{company.company_name}</div>}
             <div className={company?.company_name ? "text-neutral-600" : "font-semibold"}>{inv.customer_name}</div>
             {inv.customer_mobile && <div className="text-neutral-600">{inv.customer_mobile}</div>}
-            {company?.trade_license && <div className="text-neutral-600">Trade License {company.trade_license}</div>}
+            {inv.customer_email && <div className="text-neutral-600">{inv.customer_email}</div>}
+            {billedLicense && <div className="text-neutral-600">Trade License {billedLicense}</div>}
             {billedTrn && <div className="text-neutral-600">TRN {billedTrn}</div>}
           </div>
           <div className="text-right">
-            <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-neutral-400">Vehicle</div>
+            {(inv.vehicle_desc || inv.plate) && (
+              <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-neutral-400">Vehicle</div>
+            )}
             {inv.vehicle_desc && <div className="font-semibold">{inv.vehicle_desc}</div>}
             {inv.plate && <div className="text-neutral-600">Plate {inv.plate}</div>}
             {inv.due_date && <div className="text-neutral-600">Due {formatDate(inv.due_date)}</div>}

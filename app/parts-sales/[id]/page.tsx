@@ -9,7 +9,7 @@ import { OrderActions } from "@/components/parts-sales/order-actions"
 import { aed, salesStatus } from "@/lib/parts-sales-labels"
 import { storeStatus } from "@/lib/store-labels"
 import { cn } from "@/lib/utils"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, FileText } from "lucide-react"
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -46,6 +46,7 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
     quantity: Number(l.quantity),
     unitPrice: Number(l.unit_price),
     lineTotal: Number(l.line_total),
+    discount: Number(l.discount) || 0,
     held: held.get(l.id) ?? 0,
     issued: issued.get(l.id) ?? 0,
     returned: Number(l.returned_qty),
@@ -81,7 +82,19 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
           <p className="text-xs capitalize text-muted-foreground">Pays by {so.payment_method ?? "cash"}</p>
           <p className="text-xs text-muted-foreground">{st.hint}</p>
         </div>
-        <p className="text-2xl font-bold tabular-nums">{aed(so.total)}</p>
+        <div className="flex flex-col items-end gap-2">
+          <p className="text-2xl font-bold tabular-nums">{aed(so.total)}</p>
+          {so.status !== "cancelled" && (
+            <a
+              href={`/parts-sales/${so.id}/quote`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-9 items-center gap-2 rounded-md border border-border px-3 text-sm font-medium hover:bg-muted"
+            >
+              <FileText className="h-4 w-4" aria-hidden /> Print quote
+            </a>
+          )}
+        </div>
       </div>
 
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
@@ -174,7 +187,15 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
           short={short}
           partlyIssued={partlyIssued}
           invoice={invoice ? { ...invoice, total: Number(invoice.total), amount_paid: Number(invoice.amount_paid) } : null}
-          lines={lines.map((l) => ({ id: l.id, description: l.description, returnable: l.issued - l.returned }))}
+          lines={lines.map((l) => ({
+            id: l.id,
+            description: l.description,
+            returnable: l.issued - l.returned,
+            quantity: l.quantity,
+            unitPrice: l.unitPrice,
+            discount: l.discount,
+          }))}
+          orderDiscount={Number(so.discount) || 0}
         />
       </div>
     </AppShell>

@@ -12,6 +12,7 @@ import {
   returnSalesItems,
   sendOrderToStore,
   trimOrderToIssued,
+  updateSalesOrderPrices,
   type SalesResult,
 } from "@/lib/actions-parts-sales"
 import { cancelInvoice } from "@/lib/actions-crm"
@@ -28,7 +29,8 @@ type Props = {
   short: boolean
   partlyIssued: boolean
   invoice: { id: string; invoice_number: string; total: number; amount_paid: number; status: string } | null
-  lines: { id: string; description: string; returnable: number }[]
+  lines: { id: string; description: string; returnable: number; quantity: number; unitPrice: number; discount: number }[]
+  orderDiscount: number
 }
 
 const btn = "inline-flex h-10 items-center justify-center gap-2 rounded-md px-4 text-sm font-medium disabled:opacity-50"
@@ -36,11 +38,24 @@ const primary = cn(btn, "bg-primary text-primary-foreground hover:opacity-90")
 const outline = cn(btn, "border border-border hover:bg-muted")
 const inputCls = "h-9 rounded-md border border-border bg-background px-3 text-sm"
 
-export function OrderActions({ orderId, status, paymentMethod, canManage, isOwner = false, short, partlyIssued, invoice, lines }: Props) {
+export function OrderActions({ orderId, status, paymentMethod, canManage, isOwner = false, short, partlyIssued, invoice, lines, orderDiscount }: Props) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
-  const [mode, setMode] = useState<"none" | "cancel" | "return" | "trim">("none")
+  const [mode, setMode] = useState<"none" | "cancel" | "return" | "trim" | "edit">("none")
+  const [edits, setEdits] = useState<Record<string, { price: string; discount: string }>>({})
+  const [editDiscount, setEditDiscount] = useState(String(orderDiscount))
+  const canEdit = isOwner && !invoice && ["draft", "confirmed", "reserved", "issued"].includes(status)
+
+  function startEdit() {
+    setEdits(Object.fromEntries(lines.map((l) => [l.id, { price: String(l.unitPrice), discount: String(l.discount) }])))
+    setEditDiscount(String(orderDiscount))
+    setMode("edit")
+  }
+  const editSubtotal = lines.reduce((s, l) => {
+    const e = edits[l.id]
+    return s + (e ? l.quantity * (Number(e.price) || 0) - (Number(e.discount) || 0) : 0)
+  }, 0)
   const canTrim = ["confirmed", "reserved"].includes(status) && partlyIssued
   const [reason, setReason] = useState("")
   const [amount, setAmount] = useState("")
@@ -52,7 +67,7 @@ export function OrderActions({ orderId, status, paymentMethod, canManage, isOwne
 
   const balance = invoice ? Math.max(invoice.total - invoice.amount_paid, 0) : 0
   const canSend = ["draft", "confirmed"].includes(status) || (status === "reserved" && short)
-  const canCancel = ["draft", "confirmed", "reserved"].includes(status)
+  const canCancel = ["draft", "confirmed", "reserved"].includes(status) || (status === "issued" && !invoice && isOwner)
   const canReturn = ["issued", "invoiced"].includes(status) && lines.some((l) => l.returnable > 0)
 
   function run(fn: () => Promise<SalesResult>, after?: (r: SalesResult) => void) {
@@ -240,7 +255,9 @@ export function OrderActions({ orderId, status, paymentMethod, canManage, isOwne
           }}
         >
           <label htmlFor="cancel-reason" className="text-xs text-muted-foreground">
-            Why cancel? Held parts go back to free stock.
+            {status === "issued"
+              ? "Why cancel? Issued parts are booked back into stock."
+              : "Why cancel? Held parts go back to free stock."}
           </label>
           <input id="cancel-reason" className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} required minLength={3} maxLength={300} />
           <div className="flex gap-2">
@@ -330,8 +347,94 @@ export function OrderActions({ orderId, status, paymentMethod, canManage, isOwne
         </form>
       )}
 
-      {mode === "none" && (canCancel || canReturn) && (
+      {mode === "edit" && (
+        <form
+          className="flex flex-col gap-3 rounded-md border border-border p-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            run(
+              () =>
+                updateSalesOrderPrices({
+                  orderId,
+                  discount: Number(editDiscount) || 0,
+                  lines: lines.map((l) => ({
+                    id: l.id,
+                    unitPrice: Number(edits[l.id]?.price) || 0,
+                    discount: Number(edits[l.id]?.discount) || 0,
+                  })),
+                }),
+              () => setMode("none"),
+            )
+          }}
+        >
+          <h3 className="text-xs font-semibold text-muted-foreground">Edit prices (owner)</h3>
+          {lines.map((l) => {
+            const v = edits[l.id] ?? { price: "", discount: "" }
+            return (
+              <div key={l.id} className="flex flex-col gap-1 text-sm">
+                <span className="truncate">
+                  {l.description} <span className="text-muted-foreground">× {l.quantity}</span>
+                </span>
+                <div className="flex gap-2">
+                  <label className="flex min-w-0 flex-1 flex-col gap-0.5 text-xs text-muted-foreground">
+                    Unit price
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      required
+                      className={inputCls}
+                      value={v.price}
+                      onChange={(e) => setEdits((p) => ({ ...p, [l.id]: { ...v, price: e.target.value } }))}
+                    />
+                  </label>
+                  <label className="flex min-w-0 flex-1 flex-col gap-0.5 text-xs text-muted-foreground">
+                    Line discount
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      className={inputCls}
+                      value={v.discount}
+                      onChange={(e) => setEdits((p) => ({ ...p, [l.id]: { ...v, discount: e.target.value } }))}
+                    />
+                  </label>
+                </div>
+              </div>
+            )
+          })}
+          <label className="flex flex-col gap-0.5 text-xs text-muted-foreground">
+            Order discount
+            <input
+              type="number"
+              min={0}
+              step="0.01"
+              className={inputCls}
+              value={editDiscount}
+              onChange={(e) => setEditDiscount(e.target.value)}
+            />
+          </label>
+          <p className="text-xs text-muted-foreground">
+            New subtotal {aed(Math.max(editSubtotal - (Number(editDiscount) || 0), 0))} + VAT. Quantities can&apos;t change here.
+          </p>
+          <div className="flex gap-2">
+            <button type="button" className={cn(outline, "flex-1")} onClick={() => setMode("none")}>
+              Back
+            </button>
+            <button type="submit" className={cn(primary, "flex-1")} disabled={pending}>
+              {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Save
+            </button>
+          </div>
+        </form>
+      )}
+
+      {mode === "none" && (canCancel || canReturn || canEdit) && (
         <div className="flex flex-col gap-2 border-t border-border pt-3">
+          {canEdit && (
+            <button type="button" className={outline} onClick={startEdit}>
+              <Pencil className="h-4 w-4" aria-hidden /> Edit prices
+            </button>
+          )}
           {canReturn && (
             <button type="button" className={outline} onClick={() => setMode("return")}>
               Customer return

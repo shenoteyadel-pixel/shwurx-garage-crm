@@ -178,10 +178,79 @@ export async function cancelSalesOrder(orderId: string, reason: string): Promise
     const why = String(reason ?? "").trim()
     if (why.length < 3 || why.length > 300) return { ok: false, error: "Write a short reason (3–300 characters)." }
     const db = await createClient()
-    const { error } = await db.rpc("sales_order_cancel", { p_order: orderId, p_reason: why })
+    const { data: so } = await db.from("parts_sales_orders").select("status, invoice_id").eq("id", orderId).maybeSingle()
+    if (!so) return { ok: false, error: "Order not found." }
+    if (so.invoice_id) return { ok: false, error: "Cancel the invoice first." }
+    const issuedStage = so.status === "issued"
+    if (issuedStage && ctx.role !== "owner") return { ok: false, error: "Only the owner can cancel an order that is ready to invoice." }
+    const { error } = await db.rpc(issuedStage ? "sales_order_cancel_with_return" : "sales_order_cancel", { p_order: orderId, p_reason: why })
     if (error) throw new Error(error.message)
-    await logAction(ctx, "parts_sales.cancel", "parts_sales_order", orderId, { reason: why })
+    await logAction(ctx, "parts_sales.cancel", "parts_sales_order", orderId, { reason: why, returned_to_stock: issuedStage })
     refresh(orderId)
+    return { ok: true }
+  } catch (e) {
+    return fail(e)
+  }
+}
+
+/** Owner-only: change selling prices and discounts before the order is invoiced. Quantities stay as issued. */
+export async function updateSalesOrderPrices(input: {
+  orderId: string
+  discount: number
+  lines: { id: string; unitPrice: number; discount: number }[]
+}): Promise<SalesResult> {
+  try {
+    const ctx = await requirePermission("parts_sales.manage")
+    if (ctx.role !== "owner") return { ok: false, error: "Only the owner can edit this order." }
+    if (!UUID.test(input.orderId)) return { ok: false, error: "Invalid order." }
+    if (!Array.isArray(input.lines) || input.lines.length === 0 || input.lines.length > 100) return { ok: false, error: "Nothing to save." }
+
+    const svc = createServiceClient()
+    const { data: so } = await svc.from("parts_sales_orders").select("id, status, invoice_id, vat_rate, total").eq("id", input.orderId).maybeSingle()
+    if (!so) return { ok: false, error: "Order not found." }
+    if (so.invoice_id || !["draft", "confirmed", "reserved", "issued"].includes(so.status)) {
+      return { ok: false, error: "This order can no longer be edited." }
+    }
+    const { data: items, error: itemErr } = await svc.from("parts_sales_order_items").select("id, quantity").eq("order_id", so.id)
+    if (itemErr) return { ok: false, error: itemErr.message }
+    const qtyById = new Map((items ?? []).map((i) => [i.id as string, Number(i.quantity)]))
+
+    const updates: { id: string; unit_price: number; discount: number; line_total: number }[] = []
+    for (const l of input.lines) {
+      const qty = qtyById.get(String(l.id))
+      if (qty === undefined) return { ok: false, error: "One of the lines is not on this order." }
+      const price = round2(Number(l.unitPrice))
+      const disc = round2(Number(l.discount ?? 0))
+      if (!Number.isFinite(price) || price < 0 || price > 1_000_000) return { ok: false, error: "Enter a valid selling price." }
+      if (!Number.isFinite(disc) || disc < 0 || disc > qty * price) return { ok: false, error: "A line discount is more than the line total." }
+      updates.push({ id: l.id, unit_price: price, discount: disc, line_total: round2(qty * price - disc) })
+    }
+    if (updates.length !== qtyById.size) return { ok: false, error: "Send every line of the order." }
+
+    const subtotal = round2(updates.reduce((s, u) => s + u.line_total, 0))
+    const discount = round2(Number(input.discount ?? 0))
+    if (!Number.isFinite(discount) || discount < 0 || discount > subtotal) return { ok: false, error: "Order discount can't be more than the subtotal." }
+    const vatRate = Number(so.vat_rate) || VAT_RATE
+    const vat = round2(((subtotal - discount) * vatRate) / 100)
+    const total = round2(subtotal - discount + vat)
+
+    for (const u of updates) {
+      const { error } = await svc
+        .from("parts_sales_order_items")
+        .update({ unit_price: u.unit_price, discount: u.discount, line_total: u.line_total })
+        .eq("id", u.id)
+        .eq("order_id", so.id)
+      if (error) return { ok: false, error: error.message }
+    }
+    const { error } = await svc
+      .from("parts_sales_orders")
+      .update({ subtotal, discount, vat_amount: vat, total, updated_at: new Date().toISOString() })
+      .eq("id", so.id)
+      .is("invoice_id", null)
+    if (error) return { ok: false, error: error.message }
+
+    await logAction(ctx, "parts_sales.edit_prices", "parts_sales_order", so.id, { old_total: Number(so.total), new_total: total })
+    refresh(so.id)
     return { ok: true }
   } catch (e) {
     return fail(e)

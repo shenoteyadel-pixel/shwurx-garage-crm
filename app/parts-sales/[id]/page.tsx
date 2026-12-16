@@ -52,6 +52,7 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
   }))
   const st = salesStatus(so.status)
   const short = lines.some((l) => l.issued + l.held < l.quantity)
+  const partlyIssued = lines.some((l) => l.issued > 0) && lines.some((l) => l.issued < l.quantity)
 
   return (
     <AppShell user={user}>
@@ -170,6 +171,7 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
           paymentMethod={so.payment_method === "card" ? "card" : "cash"}
           canManage={canManage}
           short={short}
+          partlyIssued={partlyIssued}
           invoice={invoice ? { ...invoice, total: Number(invoice.total), amount_paid: Number(invoice.amount_paid) } : null}
           lines={lines.map((l) => ({ id: l.id, description: l.description, returnable: l.issued - l.returned }))}
         />

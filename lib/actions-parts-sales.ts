@@ -188,6 +188,27 @@ export async function cancelSalesOrder(orderId: string, reason: string): Promise
   }
 }
 
+/** Cuts the order down to what the store already issued and frees the rest, so it can be invoiced now. */
+export async function trimOrderToIssued(orderId: string, reason: string): Promise<SalesResult> {
+  try {
+    const ctx = await requirePermission("parts_sales.manage")
+    if (!UUID.test(orderId)) return { ok: false, error: "Invalid order." }
+    const why = String(reason ?? "").trim().slice(0, 300) || "Invoiced issued parts only"
+    const db = await createClient()
+    const { error } = await db.rpc("sales_order_trim_to_issued", { p_order: orderId, p_reason: why })
+    if (error) {
+      if (error.message.includes("NOTHING_ISSUED")) return { ok: false, error: "The store has not issued any parts yet." }
+      if (error.message.includes("CANNOT_TRIM")) return { ok: false, error: "This order can no longer be changed." }
+      throw new Error(error.message)
+    }
+    await logAction(ctx, "parts_sales.trim_to_issued", "parts_sales_order", orderId, { reason: why })
+    refresh(orderId)
+    return { ok: true }
+  } catch (e) {
+    return fail(e)
+  }
+}
+
 /** Only issued parts can be invoiced, so the invoice always matches what left the store. */
 export async function createSalesInvoice(orderId: string): Promise<SalesResult> {
   try {

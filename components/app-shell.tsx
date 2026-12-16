@@ -25,6 +25,7 @@ import {
   Workflow,
   Truck,
   Warehouse,
+  PackageCheck,
   ShoppingCart,
   FileText,
   BarChart3,
@@ -122,6 +123,7 @@ const NAV_GROUPS = [
       { href: "/purchasing", label: "Purchasing", icon: ShoppingCart, anyOf: ["purchase_orders.manage", "parts.view"] },
       { href: "/purchasing/invoices", label: "Scan Invoice", icon: ScanLine, anyOf: ["purchase_orders.manage", "parts.view"] },
       { href: "/purchasing/day-report", label: "Day Report", icon: NotebookPen, anyOf: ["purchase_orders.manage", "parts.manage"] },
+      { href: "/store", label: "Store Requests", icon: PackageCheck, anyOf: ["parts.view"] },
       { href: "/inventory", label: "Store / Inventory", icon: Warehouse, anyOf: ["parts.view"] },
       { href: "/suppliers", label: "Suppliers", icon: Truck, anyOf: ["parts.view"] },
     ],
@@ -178,6 +180,7 @@ const PURCHASER_MENU = [
   "/purchasing",
   "/purchasing/invoices",
   "/purchasing/day-report",
+  "/store",
   "/inventory",
   "/suppliers",
   "/jobs",
@@ -204,7 +207,7 @@ const ROLE_MENUS: Record<string, readonly string[]> = {
   ],
   parts: PURCHASER_MENU,
   parts_manager: PURCHASER_MENU,
-  parts_staff: ["/parts", "/inventory", "/jobs", "/attendance", "/me"],
+  parts_staff: ["/parts", "/store", "/inventory", "/jobs", "/attendance", "/me"],
 }
 
 export function AppShell({

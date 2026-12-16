@@ -68,7 +68,16 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
           <p className="text-sm">
             {so.customer_name}
             {so.customer_mobile ? <span className="text-muted-foreground"> · {so.customer_mobile}</span> : null}
+            {so.customer_email ? <span className="text-muted-foreground"> · {so.customer_email}</span> : null}
           </p>
+          {(so.customer_trn || so.customer_trade_license) && (
+            <p className="text-xs text-muted-foreground">
+              {so.customer_trn ? `TRN ${so.customer_trn}` : null}
+              {so.customer_trn && so.customer_trade_license ? " · " : null}
+              {so.customer_trade_license ? `Trade licence ${so.customer_trade_license}` : null}
+            </p>
+          )}
+          <p className="text-xs capitalize text-muted-foreground">Pays by {so.payment_method ?? "cash"}</p>
           <p className="text-xs text-muted-foreground">{st.hint}</p>
         </div>
         <p className="text-2xl font-bold tabular-nums">{aed(so.total)}</p>
@@ -158,6 +167,7 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
         <OrderActions
           orderId={so.id}
           status={so.status}
+          paymentMethod={so.payment_method === "card" ? "card" : "cash"}
           canManage={canManage}
           short={short}
           invoice={invoice ? { ...invoice, total: Number(invoice.total), amount_paid: Number(invoice.amount_paid) } : null}

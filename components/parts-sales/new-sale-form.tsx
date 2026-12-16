@@ -17,6 +17,10 @@ export function NewSaleForm() {
   const router = useRouter()
   const [name, setName] = useState("")
   const [mobile, setMobile] = useState("")
+  const [email, setEmail] = useState("")
+  const [trn, setTrn] = useState("")
+  const [tradeLicense, setTradeLicense] = useState("")
+  const [payMethod, setPayMethod] = useState<"cash" | "card">("cash")
   const [notes, setNotes] = useState("")
   const [discount, setDiscount] = useState(0)
   const [lines, setLines] = useState<Line[]>([])
@@ -69,6 +73,10 @@ export function NewSaleForm() {
       const res = await createSalesOrder({
         customerName: name,
         customerMobile: mobile || null,
+        customerEmail: email || null,
+        customerTrn: trn || null,
+        customerTradeLicense: tradeLicense || null,
+        paymentMethod: payMethod,
         notes: notes || null,
         discount,
         sendToStore,
@@ -93,7 +101,50 @@ export function NewSaleForm() {
               Mobile
               <input className={inputCls} value={mobile} onChange={(e) => setMobile(e.target.value)} maxLength={30} inputMode="tel" />
             </label>
+            <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+              Email (optional)
+              <input type="email" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} maxLength={200} />
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+              TRN number (optional)
+              <input
+                className={inputCls}
+                value={trn}
+                onChange={(e) => setTrn(e.target.value)}
+                maxLength={20}
+                inputMode="numeric"
+                placeholder="15 digits"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-muted-foreground sm:col-span-2">
+              Trade licence number (optional)
+              <input className={inputCls} value={tradeLicense} onChange={(e) => setTradeLicense(e.target.value)} maxLength={60} />
+            </label>
           </div>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1 text-xs text-muted-foreground">Payment</legend>
+            <div className="flex gap-2">
+              {(["cash", "card"] as const).map((m) => (
+                <label
+                  key={m}
+                  className={cn(
+                    "flex h-9 flex-1 cursor-pointer items-center justify-center rounded-md border text-sm capitalize",
+                    payMethod === m ? "border-primary bg-primary/10 font-medium" : "border-border hover:bg-muted",
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="pay-method"
+                    value={m}
+                    checked={payMethod === m}
+                    onChange={() => setPayMethod(m)}
+                    className="sr-only"
+                  />
+                  {m}
+                </label>
+              ))}
+            </div>
+          </fieldset>
         </Card>
 
         <Card className="flex flex-col gap-4 p-4">

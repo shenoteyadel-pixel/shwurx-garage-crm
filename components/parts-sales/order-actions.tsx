@@ -43,19 +43,25 @@ export function OrderActions({ orderId, status, paymentMethod, canManage, isOwne
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [mode, setMode] = useState<"none" | "cancel" | "return" | "trim" | "edit">("none")
-  const [edits, setEdits] = useState<Record<string, { price: string; discount: string }>>({})
+  const [edits, setEdits] = useState<Record<string, { qty: string; price: string; discount: string }>>({})
   const [editDiscount, setEditDiscount] = useState(String(orderDiscount))
   const canEdit = isOwner && !invoice && ["draft", "confirmed", "reserved", "issued"].includes(status)
 
   function startEdit() {
-    setEdits(Object.fromEntries(lines.map((l) => [l.id, { price: String(l.unitPrice), discount: String(l.discount) }])))
+    setEdits(
+      Object.fromEntries(
+        lines.map((l) => [l.id, { qty: String(l.quantity), price: String(l.unitPrice), discount: String(l.discount) }]),
+      ),
+    )
     setEditDiscount(String(orderDiscount))
     setMode("edit")
   }
   const editSubtotal = lines.reduce((s, l) => {
     const e = edits[l.id]
-    return s + (e ? l.quantity * (Number(e.price) || 0) - (Number(e.discount) || 0) : 0)
+    return s + (e ? (Number(e.qty) || 0) * (Number(e.price) || 0) - (Number(e.discount) || 0) : 0)
   }, 0)
+  const qtyRaised = lines.some((l) => (Number(edits[l.id]?.qty) || 0) > l.quantity)
+  const qtyLowered = lines.some((l) => edits[l.id] && (Number(edits[l.id].qty) || 0) < l.quantity)
   const canTrim = ["confirmed", "reserved"].includes(status) && partlyIssued
   const [reason, setReason] = useState("")
   const [amount, setAmount] = useState("")
@@ -359,6 +365,7 @@ export function OrderActions({ orderId, status, paymentMethod, canManage, isOwne
                   discount: Number(editDiscount) || 0,
                   lines: lines.map((l) => ({
                     id: l.id,
+                    qty: Number(edits[l.id]?.qty) || 0,
                     unitPrice: Number(edits[l.id]?.price) || 0,
                     discount: Number(edits[l.id]?.discount) || 0,
                   })),
@@ -367,15 +374,28 @@ export function OrderActions({ orderId, status, paymentMethod, canManage, isOwne
             )
           }}
         >
-          <h3 className="text-xs font-semibold text-muted-foreground">Edit prices (owner)</h3>
+          <h3 className="text-xs font-semibold text-muted-foreground">Edit order (owner)</h3>
           {lines.map((l) => {
-            const v = edits[l.id] ?? { price: "", discount: "" }
+            const v = edits[l.id] ?? { qty: "", price: "", discount: "" }
             return (
               <div key={l.id} className="flex flex-col gap-1 text-sm">
                 <span className="truncate">
-                  {l.description} <span className="text-muted-foreground">× {l.quantity}</span>
+                  {l.description} <span className="text-muted-foreground">(was × {l.quantity})</span>
                 </span>
                 <div className="flex gap-2">
+                  <label className="flex w-20 shrink-0 flex-col gap-0.5 text-xs text-muted-foreground">
+                    Qty
+                    <input
+                      type="number"
+                      min={1}
+                      max={10000}
+                      step={1}
+                      required
+                      className={inputCls}
+                      value={v.qty}
+                      onChange={(e) => setEdits((p) => ({ ...p, [l.id]: { ...v, qty: e.target.value } }))}
+                    />
+                  </label>
                   <label className="flex min-w-0 flex-1 flex-col gap-0.5 text-xs text-muted-foreground">
                     Unit price
                     <input
@@ -415,8 +435,14 @@ export function OrderActions({ orderId, status, paymentMethod, canManage, isOwne
             />
           </label>
           <p className="text-xs text-muted-foreground">
-            New subtotal {aed(Math.max(editSubtotal - (Number(editDiscount) || 0), 0))} + VAT. Quantities can&apos;t change here.
+            New subtotal {aed(Math.max(editSubtotal - (Number(editDiscount) || 0), 0))} + VAT.
           </p>
+          {qtyLowered && <p className="text-xs text-muted-foreground">Lower quantity: the extra parts go back into stock.</p>}
+          {qtyRaised && (
+            <p className="text-xs text-muted-foreground">
+              Higher quantity: the extra is sent to the store to issue before you can invoice.
+            </p>
+          )}
           <div className="flex gap-2">
             <button type="button" className={cn(outline, "flex-1")} onClick={() => setMode("none")}>
               Back
@@ -432,7 +458,7 @@ export function OrderActions({ orderId, status, paymentMethod, canManage, isOwne
         <div className="flex flex-col gap-2 border-t border-border pt-3">
           {canEdit && (
             <button type="button" className={outline} onClick={startEdit}>
-              <Pencil className="h-4 w-4" aria-hidden /> Edit prices
+              <Pencil className="h-4 w-4" aria-hidden /> Edit order
             </button>
           )}
           {canReturn && (

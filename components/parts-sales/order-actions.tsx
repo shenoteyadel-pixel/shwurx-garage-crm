@@ -16,7 +16,7 @@ import {
 } from "@/lib/actions-parts-sales"
 import { aed } from "@/lib/parts-sales-labels"
 import { cn } from "@/lib/utils"
-import { Loader2 } from "lucide-react"
+import { Loader2, Printer } from "lucide-react"
 
 type Props = {
   orderId: string
@@ -369,6 +369,14 @@ function InvoiceSummary({ invoice, balance }: { invoice: NonNullable<Props["invo
         <span>Balance</span>
         <span className="tabular-nums">{aed(balance)}</span>
       </div>
+      <a
+        href={`/invoices/${invoice.id}/print`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mt-2 inline-flex h-9 items-center justify-center gap-2 rounded-md border border-border text-sm font-medium hover:bg-muted"
+      >
+        <Printer className="h-4 w-4" aria-hidden /> Print invoice
+      </a>
     </div>
   )
 }

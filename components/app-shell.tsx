@@ -25,6 +25,8 @@ import {
   Workflow,
   Truck,
   Warehouse,
+  PackageCheck,
+  ShoppingBag,
   ShoppingCart,
   FileText,
   BarChart3,
@@ -109,6 +111,7 @@ const NAV_GROUPS = [
       { href: "/customers", label: "Customers", icon: Users, anyOf: ["customers.view"] },
       { href: "/loyalty/cards", label: "Loyalty Cards", icon: CreditCard, roles: ["owner", "service_advisor"] },
       { href: "/invoices", label: "Invoices", icon: FileText, anyOf: ["invoices.view"] },
+      { href: "/parts-sales", label: "Spare Parts Sales", icon: ShoppingBag, anyOf: ["parts_sales.view"] },
       { href: "/marketing", label: "Website Control Center", icon: Megaphone, anyOf: ["marketing.view", "marketing.manage", "website.manage"] },
     ],
   },
@@ -122,6 +125,7 @@ const NAV_GROUPS = [
       { href: "/purchasing", label: "Purchasing", icon: ShoppingCart, anyOf: ["purchase_orders.manage", "parts.view"] },
       { href: "/purchasing/invoices", label: "Scan Invoice", icon: ScanLine, anyOf: ["purchase_orders.manage", "parts.view"] },
       { href: "/purchasing/day-report", label: "Day Report", icon: NotebookPen, anyOf: ["purchase_orders.manage", "parts.manage"] },
+      { href: "/store", label: "Store Requests", icon: PackageCheck, anyOf: ["parts.view"] },
       { href: "/inventory", label: "Store / Inventory", icon: Warehouse, anyOf: ["parts.view"] },
       { href: "/suppliers", label: "Suppliers", icon: Truck, anyOf: ["parts.view"] },
     ],
@@ -178,6 +182,7 @@ const PURCHASER_MENU = [
   "/purchasing",
   "/purchasing/invoices",
   "/purchasing/day-report",
+  "/store",
   "/inventory",
   "/suppliers",
   "/jobs",
@@ -204,7 +209,8 @@ const ROLE_MENUS: Record<string, readonly string[]> = {
   ],
   parts: PURCHASER_MENU,
   parts_manager: PURCHASER_MENU,
-  parts_staff: ["/parts", "/inventory", "/jobs", "/attendance", "/me"],
+  parts_staff: ["/parts", "/store", "/inventory", "/jobs", "/attendance", "/me"],
+  parts_sales: ["/parts-sales", "/customers", "/invoices", "/attendance", "/me"],
 }
 
 export function AppShell({

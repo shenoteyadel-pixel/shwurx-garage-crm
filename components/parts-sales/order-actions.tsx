@@ -1,0 +1,300 @@
+"use client"
+
+import { useState, useTransition } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { Card } from "@/components/ui"
+import {
+  cancelSalesOrder,
+  createSalesInvoice,
+  recordSalesPayment,
+  returnSalesItems,
+  sendOrderToStore,
+  type SalesResult,
+} from "@/lib/actions-parts-sales"
+import { aed } from "@/lib/parts-sales-labels"
+import { cn } from "@/lib/utils"
+import { Loader2 } from "lucide-react"
+
+type Props = {
+  orderId: string
+  status: string
+  canManage: boolean
+  short: boolean
+  invoice: { id: string; invoice_number: string; total: number; amount_paid: number; status: string } | null
+  lines: { id: string; description: string; returnable: number }[]
+}
+
+const btn = "inline-flex h-10 items-center justify-center gap-2 rounded-md px-4 text-sm font-medium disabled:opacity-50"
+const primary = cn(btn, "bg-primary text-primary-foreground hover:opacity-90")
+const outline = cn(btn, "border border-border hover:bg-muted")
+const inputCls = "h-9 rounded-md border border-border bg-background px-3 text-sm"
+
+export function OrderActions({ orderId, status, canManage, short, invoice, lines }: Props) {
+  const router = useRouter()
+  const [pending, startTransition] = useTransition()
+  const [error, setError] = useState<string | null>(null)
+  const [mode, setMode] = useState<"none" | "cancel" | "return">("none")
+  const [reason, setReason] = useState("")
+  const [amount, setAmount] = useState("")
+  const [method, setMethod] = useState("cash")
+  const [reference, setReference] = useState("")
+  const [returns, setReturns] = useState<Record<string, { qty: number; damaged: boolean }>>({})
+  const [returnKey, setReturnKey] = useState(() => crypto.randomUUID())
+
+  const balance = invoice ? Math.max(invoice.total - invoice.amount_paid, 0) : 0
+  const canSend = ["draft", "confirmed"].includes(status) || (status === "reserved" && short)
+  const canCancel = ["draft", "confirmed", "reserved"].includes(status)
+  const canReturn = ["issued", "invoiced"].includes(status) && lines.some((l) => l.returnable > 0)
+
+  function run(fn: () => Promise<SalesResult>, after?: (r: SalesResult) => void) {
+    setError(null)
+    startTransition(async () => {
+      const res = await fn()
+      if (!res.ok) setError(res.error)
+      else {
+        after?.(res)
+        router.refresh()
+      }
+    })
+  }
+
+  if (!canManage) {
+    return invoice ? (
+      <Card className="flex flex-col gap-2 p-4 lg:w-80">
+        <InvoiceSummary invoice={invoice} balance={balance} />
+      </Card>
+    ) : null
+  }
+
+  return (
+    <Card className="flex flex-col gap-4 p-4 lg:sticky lg:top-4 lg:w-80">
+      <h2 className="text-sm font-semibold">Next step</h2>
+
+      {canSend && (
+        <button type="button" className={primary} disabled={pending} onClick={() => run(() => sendOrderToStore(orderId))}>
+          {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+          {status === "draft" ? "Send to store" : "Try to reserve missing parts"}
+        </button>
+      )}
+      {status === "reserved" && !short && <p className="text-sm text-muted-foreground">Waiting for the store to scan and issue the parts.</p>}
+      {status === "confirmed" && <p className="text-sm text-amber-300">Some parts are not in stock. Reserve again once stock arrives.</p>}
+
+      {status === "issued" && !invoice && (
+        <button type="button" className={primary} disabled={pending} onClick={() => run(() => createSalesInvoice(orderId))}>
+          {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Create invoice
+        </button>
+      )}
+
+      {invoice && (
+        <>
+          <InvoiceSummary invoice={invoice} balance={balance} />
+          {balance > 0 && invoice.status !== "cancelled" && (
+            <form
+              className="flex flex-col gap-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                run(
+                  () => recordSalesPayment({ orderId, amount: Number(amount), method, reference: reference || null }),
+                  () => {
+                    setAmount("")
+                    setReference("")
+                  },
+                )
+              }}
+            >
+              <h3 className="text-xs font-semibold text-muted-foreground">Take payment</h3>
+              <div className="flex gap-2">
+                <label className="sr-only" htmlFor="pay-amount">
+                  Amount
+                </label>
+                <input
+                  id="pay-amount"
+                  type="number"
+                  min={0.01}
+                  step="0.01"
+                  max={balance}
+                  placeholder={balance.toFixed(2)}
+                  className={cn(inputCls, "min-w-0 flex-1")}
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  required
+                />
+                <label className="sr-only" htmlFor="pay-method">
+                  Method
+                </label>
+                <select id="pay-method" className={inputCls} value={method} onChange={(e) => setMethod(e.target.value)}>
+                  <option value="cash">Cash</option>
+                  <option value="card">Card</option>
+                  <option value="bank">Bank</option>
+                  <option value="cheque">Cheque</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+              <label className="sr-only" htmlFor="pay-ref">
+                Reference
+              </label>
+              <input
+                id="pay-ref"
+                className={inputCls}
+                placeholder="Reference (optional)"
+                value={reference}
+                onChange={(e) => setReference(e.target.value)}
+                maxLength={120}
+              />
+              <div className="flex gap-2">
+                <button type="button" className={cn(outline, "flex-1")} onClick={() => setAmount(balance.toFixed(2))}>
+                  Full amount
+                </button>
+                <button type="submit" className={cn(primary, "flex-1")} disabled={pending}>
+                  Record
+                </button>
+              </div>
+            </form>
+          )}
+        </>
+      )}
+
+      {mode === "cancel" && (
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            run(() => cancelSalesOrder(orderId, reason), () => setMode("none"))
+          }}
+        >
+          <label htmlFor="cancel-reason" className="text-xs text-muted-foreground">
+            Why cancel? Held parts go back to free stock.
+          </label>
+          <input id="cancel-reason" className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} required minLength={3} maxLength={300} />
+          <div className="flex gap-2">
+            <button type="button" className={cn(outline, "flex-1")} onClick={() => setMode("none")}>
+              Back
+            </button>
+            <button type="submit" className={cn(btn, "flex-1 bg-destructive text-destructive-foreground")} disabled={pending}>
+              Cancel order
+            </button>
+          </div>
+        </form>
+      )}
+
+      {mode === "return" && (
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            run(
+              () =>
+                returnSalesItems({
+                  orderId,
+                  reason,
+                  key: returnKey,
+                  lines: Object.entries(returns).map(([orderItemId, v]) => ({ orderItemId, qty: v.qty, damaged: v.damaged })),
+                }),
+              () => {
+                setMode("none")
+                setReturns({})
+                setReturnKey(crypto.randomUUID())
+              },
+            )
+          }}
+        >
+          <h3 className="text-xs font-semibold text-muted-foreground">Customer return</h3>
+          {lines
+            .filter((l) => l.returnable > 0)
+            .map((l) => {
+              const v = returns[l.id] ?? { qty: 0, damaged: false }
+              return (
+                <div key={l.id} className="flex flex-col gap-1 text-sm">
+                  <span className="truncate">{l.description}</span>
+                  <div className="flex items-center gap-3">
+                    <label className="flex items-center gap-1 text-xs text-muted-foreground">
+                      Qty
+                      <input
+                        type="number"
+                        min={0}
+                        max={l.returnable}
+                        step={1}
+                        className={cn(inputCls, "w-20")}
+                        value={v.qty}
+                        onChange={(e) =>
+                          setReturns((p) => ({
+                            ...p,
+                            [l.id]: { ...v, qty: Math.min(l.returnable, Math.max(0, Math.floor(Number(e.target.value) || 0))) },
+                          }))
+                        }
+                      />
+                      <span>/ {l.returnable}</span>
+                    </label>
+                    <label className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <input
+                        type="checkbox"
+                        checked={v.damaged}
+                        onChange={(e) => setReturns((p) => ({ ...p, [l.id]: { ...v, damaged: e.target.checked } }))}
+                      />
+                      Damaged
+                    </label>
+                  </div>
+                </div>
+              )
+            })}
+          <label htmlFor="return-reason" className="text-xs text-muted-foreground">
+            Reason
+          </label>
+          <input id="return-reason" className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} required minLength={3} maxLength={300} />
+          <div className="flex gap-2">
+            <button type="button" className={cn(outline, "flex-1")} onClick={() => setMode("none")}>
+              Back
+            </button>
+            <button type="submit" className={cn(primary, "flex-1")} disabled={pending}>
+              Return to stock
+            </button>
+          </div>
+          {invoice && <p className="text-xs text-muted-foreground">Refund the customer through Finance; the invoice is not changed.</p>}
+        </form>
+      )}
+
+      {mode === "none" && (canCancel || canReturn) && (
+        <div className="flex flex-col gap-2 border-t border-border pt-3">
+          {canReturn && (
+            <button type="button" className={outline} onClick={() => setMode("return")}>
+              Customer return
+            </button>
+          )}
+          {canCancel && (
+            <button type="button" className={cn(outline, "text-red-300")} onClick={() => setMode("cancel")}>
+              Cancel order
+            </button>
+          )}
+        </div>
+      )}
+
+      {error && (
+        <p role="alert" className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+          {error}
+        </p>
+      )}
+    </Card>
+  )
+}
+
+function InvoiceSummary({ invoice, balance }: { invoice: NonNullable<Props["invoice"]>; balance: number }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-md border border-border p-3 text-sm">
+      <div className="flex items-center justify-between">
+        <Link href={`/invoices/${invoice.id}`} className="font-mono font-semibold underline-offset-4 hover:underline">
+          {invoice.invoice_number}
+        </Link>
+        <span className="text-xs capitalize text-muted-foreground">{invoice.status}</span>
+      </div>
+      <div className="flex justify-between text-muted-foreground">
+        <span>Paid</span>
+        <span className="tabular-nums">{aed(invoice.amount_paid)}</span>
+      </div>
+      <div className="flex justify-between font-semibold">
+        <span>Balance</span>
+        <span className="tabular-nums">{aed(balance)}</span>
+      </div>
+    </div>
+  )
+}

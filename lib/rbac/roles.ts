@@ -17,6 +17,7 @@ export type Role =
   | "parts_manager"
   | "parts"
   | "parts_staff"
+  | "parts_sales"
   | "finance"
   | "washing"
   | "marketing"
@@ -61,6 +62,7 @@ export const ROLE_LIST: RoleMeta[] = [
   { value: "parts_manager", team: "parts", label: "Parts Manager", description: "Purchaser: own check-in, parts & inventory, purchasing (quotes, invoices, general expenses). Job cards view-only.", home: "/parts", staff: true },
   { value: "parts", team: "parts", label: "Parts / Store", description: "Purchaser: own check-in, parts & inventory, purchasing (quotes, invoices, general expenses). Job cards view-only.", home: "/parts", staff: true },
   { value: "parts_staff", team: "parts", label: "Parts Staff", description: "Handles parts and inventory. No purchasing or reports.", home: "/parts", staff: true },
+  { value: "parts_sales", team: "parts", label: "Spare Parts Sales", description: "Sells parts over the counter: sales orders, customer invoices, payments and returns. Parts leave only through the store.", home: "/parts-sales", staff: true },
   { value: "finance", team: "finance", label: "Finance / Accounts", description: "Invoices, payments and financial reports. No workshop edits.", home: "/invoices", staff: true },
   { value: "washing", team: "workshop", label: "Washing / Detailing", description: "Works on assigned wash jobs and updates their status.", home: "/", staff: true },
   { value: "marketing", team: "support", label: "Marketing / Agency", description: "Manages website tracking codes and integrations (GA4, Tag Manager, Meta Pixel) and views leads. No workshop or financial access.", home: "/marketing", staff: true },
@@ -97,6 +99,7 @@ export type Permission =
   | "prices.view"
   | "costs.view" | "suppliers.view" | "profit.view"
   | "parts.view" | "parts.manage" | "purchase_orders.manage"
+  | "parts_sales.view" | "parts_sales.manage"
   | "reports.view" | "reports.financial"
   | "expenses.manage" | "payroll.manage"
   | "appointments.view" | "appointments.manage"
@@ -196,6 +199,13 @@ export const PERMISSION_CATALOG: PermGroup[] = [
       { key: "parts.view", label: "View parts & inventory" },
       { key: "parts.manage", label: "Manage inventory" },
       { key: "purchase_orders.manage", label: "Manage purchase orders" },
+    ],
+  },
+  {
+    group: "Spare Parts Sales",
+    perms: [
+      { key: "parts_sales.view", label: "View spare parts sales orders" },
+      { key: "parts_sales.manage", label: "Create sales orders, invoices, payments and returns" },
     ],
   },
   {

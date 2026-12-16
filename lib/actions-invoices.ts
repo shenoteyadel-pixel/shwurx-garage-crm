@@ -2,6 +2,7 @@
 
 import { bestPartMatch, partDocLink } from "@/lib/part-match"
 import { findExistingInventoryItem } from "@/lib/inventory-match"
+import { stock, availableQty } from "@/lib/stock"
 import { receiveQuotedPartsForInvoice } from "@/lib/parts-receive"
 import { notifyJobAdvisor, notifyJobTechnicians } from "@/lib/job-notify"
 import { logCurrent } from "@/lib/rbac/context"
@@ -1428,11 +1429,9 @@ async function applyConfirm(
         .single()
       crmPartId = (cur?.crm_part_id as string | null) ?? null
       oemNumber = (cur?.oem_part_number as string | null) || oemNumber
-      const nextQty = (n(cur?.quantity) || 0) + qty
       const { error: updItemErr } = await supabase
         .from("inventory_items")
         .update({
-          quantity: nextQty,
           cost_price: cost,
           ...(sale > 0 ? { sale_price: sale } : {}),
           ...(!cur?.oem_part_number && it.oem_part_number ? { oem_part_number: it.oem_part_number } : {}),
@@ -1456,7 +1455,7 @@ async function applyConfirm(
           unit: it.unit || "pcs",
           cost_price: cost,
           sale_price: sale,
-          quantity: qty,
+          quantity: 0,
           supplier_id: invoice.supplier_id,
         })
         .select("id, crm_part_id, sku")
@@ -1477,17 +1476,19 @@ async function applyConfirm(
       .eq("id", it.id)
     if (lineErr) throw new Error(lineErr.message)
 
-    const { error: mvErr } = await supabase.from("stock_movements").insert({
-      item_id: itemId,
-      kind: "in",
-      quantity: qty,
-      unit_cost: cost,
-      reference,
-      job_id: jobId,
-      supplier_id: invoice.supplier_id,
-      created_by: userId,
-    })
-    if (mvErr) throw new Error(`Could not record stock for "${it.description}": ${mvErr.message}`)
+    try {
+      await stock.receive(supabase, {
+        itemId,
+        qty,
+        unitCost: cost,
+        supplierId: invoice.supplier_id,
+        reference,
+        key: `bill-line-${it.id}`,
+        actor: userId,
+      })
+    } catch (e) {
+      throw new Error(`Could not record stock for "${it.description}": ${e instanceof Error ? e.message : e}`)
+    }
 
     // Link the part to the chosen job card / car so it shows on that job's
     // parts list with its real cost. Reuse the originating parts request when
@@ -2077,25 +2078,22 @@ export async function deleteDuplicateInvoice(
       const qty = n(it.quantity)
       if (qty <= 0) continue
 
-      const { data: cur } = await db.from("inventory_items").select("quantity").eq("id", it.inventory_item_id).single()
-      const onHand = Math.max(0, n(cur?.quantity))
-      const removed = Math.min(qty, onHand)
+      const removed = Math.min(qty, Math.max(0, await availableQty(db, it.inventory_item_id)))
       if (removed > 0) {
-        const { error: qErr } = await db
-          .from("inventory_items")
-          .update({ quantity: onHand - removed, updated_at: new Date().toISOString() })
-          .eq("id", it.inventory_item_id)
-        if (qErr) throw new Error(`Could not reverse stock for "${it.description}": ${qErr.message}`)
-        const { error: mvErr } = await db.from("stock_movements").insert({
-          item_id: it.inventory_item_id,
-          kind: "out",
-          quantity: removed,
-          unit_cost: n(it.unit_cost),
-          reference,
-          supplier_id: inv.supplier_id,
-          created_by: ctx.userId,
-        })
-        if (mvErr) throw new Error(`Could not record the stock reversal for "${it.description}": ${mvErr.message}`)
+        try {
+          await stock.returnStock(db, {
+            itemId: it.inventory_item_id,
+            qty: removed,
+            direction: "out",
+            department: "purchasing",
+            supplierId: inv.supplier_id,
+            reason: reference,
+            key: `bill-dup-reversal-${it.id}`,
+            actor: ctx.userId,
+          })
+        } catch (e) {
+          throw new Error(`Could not reverse stock for "${it.description}": ${e instanceof Error ? e.message : e}`)
+        }
       }
 
       // Remove the job-card part line this copy created, but only when no other
@@ -2219,24 +2217,23 @@ async function reverseInvoicePostings(db: ServiceDb, ctx: SessionContext, invoic
     if (it.match_status === "ignore" || it.match_status === "expense") continue
     const qty = n(it.quantity)
     if (it.inventory_item_id && qty > 0) {
-      const { data: cur } = await db.from("inventory_items").select("quantity").eq("id", it.inventory_item_id).single()
-      const onHand = Math.max(0, n(cur?.quantity))
-      const removed = Math.min(qty, onHand)
+      const removed = Math.min(qty, Math.max(0, await availableQty(db, it.inventory_item_id)))
       if (removed > 0) {
-        const { error: qErr } = await db
-          .from("inventory_items")
-          .update({ quantity: onHand - removed, updated_at: new Date().toISOString() })
-          .eq("id", it.inventory_item_id)
-        if (qErr) throw new Error(`Could not reverse stock for "${it.description}": ${qErr.message}`)
-        await db.from("stock_movements").insert({
-          item_id: it.inventory_item_id,
-          kind: "out",
-          quantity: removed,
-          unit_cost: n(it.unit_cost),
-          reference,
-          supplier_id: inv.supplier_id,
-          created_by: ctx.userId,
-        })
+        try {
+          // Key includes the time so a bill confirmed again later can be reversed again.
+          await stock.returnStock(db, {
+            itemId: it.inventory_item_id,
+            qty: removed,
+            direction: "out",
+            department: "purchasing",
+            supplierId: inv.supplier_id,
+            reason: reference,
+            key: `bill-reversal-${it.id}-${Date.now()}`,
+            actor: ctx.userId,
+          })
+        } catch (e) {
+          throw new Error(`Could not reverse stock for "${it.description}": ${e instanceof Error ? e.message : e}`)
+        }
       }
     }
 

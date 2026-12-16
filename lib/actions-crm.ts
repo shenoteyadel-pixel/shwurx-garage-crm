@@ -13,6 +13,7 @@ import { getInvoiceBlockers } from "@/lib/invoice-readiness"
 import { prepareContractClaims, saveContractClaims } from "@/lib/contract-claims"
 import type { Permission } from "@/lib/rbac/roles"
 import { STOCK_USAGE_TYPES, type StockUsageType } from "@/lib/stock-usage"
+import { stock } from "@/lib/stock"
 
 async function requireUser() {
   const supabase = await createClient()
@@ -210,17 +211,17 @@ export async function saveInventoryItem(formData: FormData) {
     }
     const { data, error } = await supabase
       .from("inventory_items")
-      .insert({ ...payload, quantity: opening })
+      .insert({ ...payload, quantity: 0 })
       .select("id")
       .single()
     if (error) throw new Error(error.message)
     if (opening > 0) {
-      await supabase.from("stock_movements").insert({
-        item_id: data.id,
-        kind: "in",
-        quantity: opening,
-        unit_cost: payload.cost_price,
+      await stock.receive(supabase, {
+        itemId: data.id,
+        qty: opening,
+        unitCost: payload.cost_price,
         reference: "Opening stock",
+        key: `opening-${data.id}`,
       })
     }
   }
@@ -283,22 +284,29 @@ export async function recordStockMovement(formData: FormData) {
     }
   }
 
-  const { error: moveErr } = await supabase.from("stock_movements").insert({
-    item_id: itemId,
-    kind,
-    quantity: kind === "adjust" ? nextQty - current : qty,
-    unit_cost: num(formData.get("unit_cost"), Number(item.cost_price) || 0),
-    reference,
-    note,
-    usage_type: usageType,
-    job_id: jobId,
-    created_by: user.id,
-  })
-  if (moveErr) throw new Error(moveErr.message)
-  await supabase
-    .from("inventory_items")
-    .update({ quantity: nextQty, updated_at: new Date().toISOString() })
-    .eq("id", itemId)
+  if (kind === "in") {
+    await stock.receive(supabase, {
+      itemId,
+      qty,
+      unitCost: num(formData.get("unit_cost"), Number(item.cost_price) || 0),
+      reference,
+      note,
+      actor: user.id,
+    })
+  } else if (kind === "out") {
+    await stock.consume(supabase, {
+      itemId,
+      qty,
+      department: jobId ? "workshop" : "store",
+      jobId,
+      reference,
+      usageType,
+      note,
+      actor: user.id,
+    })
+  } else {
+    await stock.adjust(supabase, { itemId, newQty: nextQty, note, actor: user.id })
+  }
 
   await logCurrent("inventory.stock_movement", "inventory_item", itemId, { kind, quantity: qty })
   revalidatePath("/inventory")
@@ -365,37 +373,40 @@ export async function receivePurchaseOrder(poId: string, formData: FormData) {
   const { supabase, user } = await guard("purchase_orders.manage")
   const supplierInvoiceNo = str(formData.get("supplier_invoice_no"))
 
-  // Claim the PO before posting stock so a double click or second tab can't add it twice.
-  const { data: claimed, error: claimError } = await supabase
-    .from("purchase_orders")
-    .update({ status: "received", supplier_invoice_no: supplierInvoiceNo, updated_at: new Date().toISOString() })
-    .eq("id", poId)
-    .neq("status", "received")
-    .select("id")
-    .maybeSingle()
-  if (claimError) throw new Error(claimError.message)
-  if (!claimed) throw new Error("This purchase order has already been received.")
+  const { data: po } = await supabase.from("purchase_orders").select("status").eq("id", poId).maybeSingle()
+  if (!po) throw new Error("Purchase order not found.")
+  if (po.status === "received") throw new Error("This purchase order has already been received.")
+  if (po.status === "cancelled") throw new Error("This purchase order is cancelled.")
 
   const { data: items } = await supabase
     .from("purchase_order_items")
-    .select("id, item_id, description, quantity, unit_cost")
+    .select("id, item_id, description, quantity, unit_cost, received_qty")
     .eq("po_id", poId)
 
+  // Permission was checked above; the stock function locks each row and refuses
+  // to receive more than was ordered, and the key stops a double click posting twice.
+  const db = createServiceClient()
   for (const it of items ?? []) {
-    if (!it.item_id) continue
-    const { data: inv } = await supabase.from("inventory_items").select("quantity").eq("id", it.item_id).single()
-    const nextQty = (Number(inv?.quantity) || 0) + (Number(it.quantity) || 0)
-    await supabase.from("inventory_items").update({ quantity: nextQty }).eq("id", it.item_id)
-    await supabase.from("stock_movements").insert({
-      item_id: it.item_id,
-      kind: "in",
-      quantity: Number(it.quantity) || 0,
-      unit_cost: Number(it.unit_cost) || 0,
+    const remaining = (Number(it.quantity) || 0) - (Number(it.received_qty) || 0)
+    if (remaining <= 0) continue
+    if (!it.item_id) {
+      await supabase.from("purchase_order_items").update({ received_qty: it.quantity }).eq("id", it.id)
+      continue
+    }
+    await stock.receive(db, {
+      itemId: it.item_id,
+      qty: remaining,
+      unitCost: Number(it.unit_cost) || 0,
+      poItemId: it.id,
       reference: supplierInvoiceNo || "Goods received",
-      created_by: user.id,
+      key: `po-${it.id}-${Number(it.received_qty) || 0}`,
+      actor: user.id,
     })
-    await supabase.from("purchase_order_items").update({ received_qty: it.quantity }).eq("id", it.id)
   }
+  await supabase
+    .from("purchase_orders")
+    .update({ status: "received", supplier_invoice_no: supplierInvoiceNo, updated_at: new Date().toISOString() })
+    .eq("id", poId)
 
   await notifyActivity({
     title: "Goods received",

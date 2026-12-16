@@ -5,6 +5,7 @@ import { logCurrent } from "@/lib/rbac/context"
 
 import { createClient, createServiceClient } from "@/lib/supabase/server"
 import { customerUnitPrices } from "@/lib/stock-sale-price"
+import { stock } from "@/lib/stock"
 import { checkWorkAuthorization } from "@/lib/work-authorization"
 import { requiredScopeForMove } from "@/lib/work-authorization-rules"
 import { pricesMatch, quoteUnitPrice } from "@/lib/parts-catalog"
@@ -1395,17 +1396,29 @@ export async function returnPart(partId: string, jobId: string, formData: FormDa
       .not("inventory_item_id", "is", null)
       .limit(1)
       .maybeSingle()
-    if (line?.inventory_item_id) {
-      const { data: job } = await supabase.from("jobs").select("job_number").eq("id", jobId).maybeSingle()
-      await supabase.from("stock_movements").insert({
-        item_id: line.inventory_item_id,
-        kind: "in",
-        quantity: rawQty,
-        unit_cost: line.unit_cost ?? part.cost ?? null,
-        reference: job?.job_number ?? null,
-        job_id: jobId,
-        note: `Returned from car${reason ? `: ${reason}` : ""}`,
-        created_by: ctx.userId,
+    // Parts issued by the store link to their stock item through the store request.
+    let stockItemId = line?.inventory_item_id ?? null
+    if (!stockItemId) {
+      const { data: reqLine } = await createServiceClient()
+        .from("store_request_items")
+        .select("item_id")
+        .eq("parts_request_id", partId)
+        .gt("issued_qty", 0)
+        .limit(1)
+        .maybeSingle()
+      stockItemId = reqLine?.item_id ?? null
+    }
+    if (stockItemId) {
+      // Returns used to log a movement without adding the quantity back; the stock function does both.
+      await stock.returnStock(createServiceClient(), {
+        itemId: stockItemId,
+        qty: rawQty,
+        direction: "in",
+        department: "workshop",
+        jobId,
+        reason: `Returned from car${reason ? `: ${reason}` : ""}`,
+        key: `job-return-${partId}`,
+        actor: ctx.userId,
       })
     }
   }

@@ -170,6 +170,7 @@ export default async function SalesOrderPage({ params }: { params: Promise<{ id:
           status={so.status}
           paymentMethod={so.payment_method === "card" ? "card" : "cash"}
           canManage={canManage}
+          isOwner={ctx?.role === "owner"}
           short={short}
           partlyIssued={partlyIssued}
           invoice={invoice ? { ...invoice, total: Number(invoice.total), amount_paid: Number(invoice.amount_paid) } : null}

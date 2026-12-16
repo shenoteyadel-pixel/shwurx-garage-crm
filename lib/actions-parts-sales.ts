@@ -11,6 +11,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const VAT_RATE = 5
 const RESERVE_HOURS = 48
 const METHODS = ["cash", "card", "bank", "cheque", "other"] as const
+const SALE_METHODS = ["cash", "card"] as const
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+const TRN = /^\d{15}$/
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
@@ -32,6 +35,10 @@ export async function createSalesOrder(input: {
   customerId?: string | null
   customerName: string
   customerMobile?: string | null
+  customerEmail?: string | null
+  customerTrn?: string | null
+  customerTradeLicense?: string | null
+  paymentMethod?: string
   notes?: string | null
   discount?: number
   lines: LineInput[]
@@ -41,7 +48,13 @@ export async function createSalesOrder(input: {
     const ctx = await requirePermission("parts_sales.manage")
     const name = String(input.customerName ?? "").trim().slice(0, 150)
     if (name.length < 2) return { ok: false, error: "Enter the customer name." }
-    const mobile = input.customerMobile ? String(input.customerMobile).trim().slice(0, 30) : null
+    const mobile = input.customerMobile ? String(input.customerMobile).trim().slice(0, 30) || null : null
+    const email = input.customerEmail ? String(input.customerEmail).trim().toLowerCase().slice(0, 200) || null : null
+    if (email && !EMAIL.test(email)) return { ok: false, error: "The email address doesn't look right." }
+    const trn = input.customerTrn ? String(input.customerTrn).replace(/[\s-]/g, "") || null : null
+    if (trn && !TRN.test(trn)) return { ok: false, error: "TRN must be 15 digits." }
+    const tradeLicense = input.customerTradeLicense ? String(input.customerTradeLicense).trim().slice(0, 60) || null : null
+    const paymentMethod = SALE_METHODS.find((m) => m === input.paymentMethod) ?? "cash"
     const notes = input.notes ? String(input.notes).trim().slice(0, 1000) : null
     const customerId = input.customerId && UUID.test(input.customerId) ? input.customerId : null
 
@@ -102,6 +115,10 @@ export async function createSalesOrder(input: {
         customer_id: customerId,
         customer_name: name,
         customer_mobile: mobile,
+        customer_email: email,
+        customer_trn: trn,
+        customer_trade_license: tradeLicense,
+        payment_method: paymentMethod,
         salesperson_id: ctx.userId,
         status: "draft",
         subtotal,
@@ -198,6 +215,9 @@ export async function createSalesInvoice(orderId: string): Promise<SalesResult> 
         sales_order_id: orderId,
         customer_name: so.customer_name,
         customer_mobile: so.customer_mobile,
+        customer_email: so.customer_email,
+        customer_trn: so.customer_trn,
+        customer_trade_license: so.customer_trade_license,
         status: "unpaid",
         issue_date: today,
         due_date: today,
@@ -245,6 +265,26 @@ export async function createSalesInvoice(orderId: string): Promise<SalesResult> 
     refresh(orderId)
     revalidatePath("/invoices")
     return { ok: true, id: inv.id }
+  } catch (e) {
+    return fail(e)
+  }
+}
+
+/** One click at the counter: create the invoice and take the full amount by the order's cash/card choice. */
+export async function invoiceAndPay(orderId: string, method: string, reference?: string | null): Promise<SalesResult> {
+  try {
+    await requirePermission("parts_sales.manage")
+    if (!UUID.test(orderId)) return { ok: false, error: "Invalid order." }
+    const payMethod = SALE_METHODS.find((m) => m === method)
+    if (!payMethod) return { ok: false, error: "Pick cash or card." }
+    const created = await createSalesInvoice(orderId)
+    if (!created.ok) return created
+    const svc = createServiceClient()
+    const { data: inv } = await svc.from("invoices").select("total, amount_paid").eq("id", created.id!).maybeSingle()
+    const balance = round2(Number(inv?.total ?? 0) - Number(inv?.amount_paid ?? 0))
+    if (balance <= 0) return { ok: true, id: created.id }
+    const paid = await recordSalesPayment({ orderId, amount: balance, method: payMethod, reference })
+    return paid.ok ? { ok: true, id: created.id } : paid
   } catch (e) {
     return fail(e)
   }

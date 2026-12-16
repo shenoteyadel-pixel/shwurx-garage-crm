@@ -7,6 +7,7 @@ import { Card } from "@/components/ui"
 import {
   cancelSalesOrder,
   createSalesInvoice,
+  invoiceAndPay,
   recordSalesPayment,
   returnSalesItems,
   sendOrderToStore,
@@ -19,6 +20,7 @@ import { Loader2 } from "lucide-react"
 type Props = {
   orderId: string
   status: string
+  paymentMethod: "cash" | "card"
   canManage: boolean
   short: boolean
   invoice: { id: string; invoice_number: string; total: number; amount_paid: number; status: string } | null
@@ -30,14 +32,15 @@ const primary = cn(btn, "bg-primary text-primary-foreground hover:opacity-90")
 const outline = cn(btn, "border border-border hover:bg-muted")
 const inputCls = "h-9 rounded-md border border-border bg-background px-3 text-sm"
 
-export function OrderActions({ orderId, status, canManage, short, invoice, lines }: Props) {
+export function OrderActions({ orderId, status, paymentMethod, canManage, short, invoice, lines }: Props) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [mode, setMode] = useState<"none" | "cancel" | "return">("none")
   const [reason, setReason] = useState("")
   const [amount, setAmount] = useState("")
-  const [method, setMethod] = useState("cash")
+  const [method, setMethod] = useState<string>(paymentMethod)
+  const [saleMethod, setSaleMethod] = useState<"cash" | "card">(paymentMethod)
   const [reference, setReference] = useState("")
   const [returns, setReturns] = useState<Record<string, { qty: number; damaged: boolean }>>({})
   const [returnKey, setReturnKey] = useState(() => crypto.randomUUID())
@@ -81,9 +84,36 @@ export function OrderActions({ orderId, status, canManage, short, invoice, lines
       {status === "confirmed" && <p className="text-sm text-amber-300">Some parts are not in stock. Reserve again once stock arrives.</p>}
 
       {status === "issued" && !invoice && (
-        <button type="button" className={primary} disabled={pending} onClick={() => run(() => createSalesInvoice(orderId))}>
-          {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Create invoice
-        </button>
+        <div className="flex flex-col gap-2">
+          <div className="flex gap-2" role="radiogroup" aria-label="Payment method">
+            {(["cash", "card"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                role="radio"
+                aria-checked={saleMethod === m}
+                onClick={() => setSaleMethod(m)}
+                className={cn(
+                  "h-9 flex-1 rounded-md border text-sm capitalize",
+                  saleMethod === m ? "border-primary bg-primary/10 font-medium" : "border-border hover:bg-muted",
+                )}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className={primary}
+            disabled={pending}
+            onClick={() => run(() => invoiceAndPay(orderId, saleMethod))}
+          >
+            {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Create invoice & take {saleMethod}
+          </button>
+          <button type="button" className={outline} disabled={pending} onClick={() => run(() => createSalesInvoice(orderId))}>
+            Create invoice only (pay later)
+          </button>
+        </div>
       )}
 
       {invoice && (

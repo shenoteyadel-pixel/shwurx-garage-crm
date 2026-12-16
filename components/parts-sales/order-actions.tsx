@@ -14,15 +14,17 @@ import {
   trimOrderToIssued,
   type SalesResult,
 } from "@/lib/actions-parts-sales"
+import { cancelInvoice } from "@/lib/actions-crm"
 import { aed } from "@/lib/parts-sales-labels"
 import { cn } from "@/lib/utils"
-import { Loader2, Printer } from "lucide-react"
+import { Ban, Loader2, Pencil, Printer } from "lucide-react"
 
 type Props = {
   orderId: string
   status: string
   paymentMethod: "cash" | "card"
   canManage: boolean
+  isOwner?: boolean
   short: boolean
   partlyIssued: boolean
   invoice: { id: string; invoice_number: string; total: number; amount_paid: number; status: string } | null
@@ -34,7 +36,7 @@ const primary = cn(btn, "bg-primary text-primary-foreground hover:opacity-90")
 const outline = cn(btn, "border border-border hover:bg-muted")
 const inputCls = "h-9 rounded-md border border-border bg-background px-3 text-sm"
 
-export function OrderActions({ orderId, status, paymentMethod, canManage, short, partlyIssued, invoice, lines }: Props) {
+export function OrderActions({ orderId, status, paymentMethod, canManage, isOwner = false, short, partlyIssued, invoice, lines }: Props) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
@@ -68,7 +70,7 @@ export function OrderActions({ orderId, status, paymentMethod, canManage, short,
   if (!canManage) {
     return invoice ? (
       <Card className="flex flex-col gap-2 p-4 lg:w-80">
-        <InvoiceSummary invoice={invoice} balance={balance} />
+        <InvoiceSummary invoice={invoice} balance={balance} isOwner={isOwner} />
       </Card>
     ) : null
   }
@@ -162,7 +164,7 @@ export function OrderActions({ orderId, status, paymentMethod, canManage, short,
 
       {invoice && (
         <>
-          <InvoiceSummary invoice={invoice} balance={balance} />
+          <InvoiceSummary invoice={invoice} balance={balance} isOwner={isOwner} />
           {balance > 0 && invoice.status !== "cancelled" && (
             <form
               className="flex flex-col gap-2"
@@ -352,7 +354,34 @@ export function OrderActions({ orderId, status, paymentMethod, canManage, short,
   )
 }
 
-function InvoiceSummary({ invoice, balance }: { invoice: NonNullable<Props["invoice"]>; balance: number }) {
+function InvoiceSummary({
+  invoice,
+  balance,
+  isOwner = false,
+}: {
+  invoice: NonNullable<Props["invoice"]>
+  balance: number
+  isOwner?: boolean
+}) {
+  const router = useRouter()
+  const [cancelling, startCancel] = useTransition()
+  const [cancelError, setCancelError] = useState<string | null>(null)
+  const active = invoice.status !== "cancelled"
+
+  function cancel() {
+    const paidNote = invoice.amount_paid > 0 ? ` ${aed(invoice.amount_paid)} was already paid — refund it through Finance.` : ""
+    if (!window.confirm(`Cancel invoice ${invoice.invoice_number}? The sale goes back to "Issued" so you can make a new invoice.${paidNote}`)) return
+    setCancelError(null)
+    startCancel(async () => {
+      try {
+        await cancelInvoice(invoice.id)
+        router.refresh()
+      } catch (e) {
+        setCancelError(e instanceof Error ? e.message : "Could not cancel the invoice.")
+      }
+    })
+  }
+
   return (
     <div className="flex flex-col gap-1 rounded-md border border-border p-3 text-sm">
       <div className="flex items-center justify-between">
@@ -377,6 +406,29 @@ function InvoiceSummary({ invoice, balance }: { invoice: NonNullable<Props["invo
       >
         <Printer className="h-4 w-4" aria-hidden /> Print invoice
       </a>
+      {isOwner && active && (
+        <div className="mt-1 flex gap-2">
+          <Link
+            href={`/invoices/${invoice.id}/edit`}
+            className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-md border border-border text-sm font-medium hover:bg-muted"
+          >
+            <Pencil className="h-4 w-4" aria-hidden /> Edit
+          </Link>
+          <button
+            type="button"
+            onClick={cancel}
+            disabled={cancelling}
+            className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-md border border-destructive/40 text-sm font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50"
+          >
+            {cancelling ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Ban className="h-4 w-4" aria-hidden />} Cancel
+          </button>
+        </div>
+      )}
+      {cancelError && (
+        <p role="alert" className="text-xs text-destructive">
+          {cancelError}
+        </p>
+      )}
     </div>
   )
 }

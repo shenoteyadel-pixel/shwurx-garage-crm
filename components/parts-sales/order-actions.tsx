@@ -11,6 +11,7 @@ import {
   recordSalesPayment,
   returnSalesItems,
   sendOrderToStore,
+  trimOrderToIssued,
   type SalesResult,
 } from "@/lib/actions-parts-sales"
 import { aed } from "@/lib/parts-sales-labels"
@@ -23,6 +24,7 @@ type Props = {
   paymentMethod: "cash" | "card"
   canManage: boolean
   short: boolean
+  partlyIssued: boolean
   invoice: { id: string; invoice_number: string; total: number; amount_paid: number; status: string } | null
   lines: { id: string; description: string; returnable: number }[]
 }
@@ -32,11 +34,12 @@ const primary = cn(btn, "bg-primary text-primary-foreground hover:opacity-90")
 const outline = cn(btn, "border border-border hover:bg-muted")
 const inputCls = "h-9 rounded-md border border-border bg-background px-3 text-sm"
 
-export function OrderActions({ orderId, status, paymentMethod, canManage, short, invoice, lines }: Props) {
+export function OrderActions({ orderId, status, paymentMethod, canManage, short, partlyIssued, invoice, lines }: Props) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
-  const [mode, setMode] = useState<"none" | "cancel" | "return">("none")
+  const [mode, setMode] = useState<"none" | "cancel" | "return" | "trim">("none")
+  const canTrim = ["confirmed", "reserved"].includes(status) && partlyIssued
   const [reason, setReason] = useState("")
   const [amount, setAmount] = useState("")
   const [method, setMethod] = useState<string>(paymentMethod)
@@ -82,6 +85,47 @@ export function OrderActions({ orderId, status, paymentMethod, canManage, short,
       )}
       {status === "reserved" && !short && <p className="text-sm text-muted-foreground">Waiting for the store to scan and issue the parts.</p>}
       {status === "confirmed" && <p className="text-sm text-amber-300">Some parts are not in stock. Reserve again once stock arrives.</p>}
+
+      {canTrim && mode !== "trim" && (
+        <button type="button" className={outline} disabled={pending} onClick={() => setMode("trim")}>
+          Invoice issued parts only
+        </button>
+      )}
+      {mode === "trim" && (
+        <form
+          className="flex flex-col gap-2 rounded-md border border-border p-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            run(() => trimOrderToIssued(orderId, reason), () => {
+              setMode("none")
+              setReason("")
+            })
+          }}
+        >
+          <p className="text-sm leading-relaxed">
+            The order will be cut down to the parts already issued. Anything not issued goes back to free stock and the total is worked out again. You can then create the invoice.
+          </p>
+          <label htmlFor="trim-reason" className="text-xs text-muted-foreground">
+            Reason (optional)
+          </label>
+          <input
+            id="trim-reason"
+            className={inputCls}
+            placeholder="e.g. Customer took only what was in stock"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            maxLength={300}
+          />
+          <div className="flex gap-2">
+            <button type="button" className={cn(outline, "flex-1")} onClick={() => setMode("none")}>
+              Back
+            </button>
+            <button type="submit" className={cn(primary, "flex-1")} disabled={pending}>
+              {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Confirm
+            </button>
+          </div>
+        </form>
+      )}
 
       {status === "issued" && !invoice && (
         <div className="flex flex-col gap-2">

@@ -67,7 +67,7 @@ export function NewSaleForm() {
     return { subtotal, vat, total: taxable + vat }
   }, [lines, discount])
 
-  function submit(sendToStore: boolean) {
+  function submit(sendToStore: boolean, asQuote = false) {
     setError(null)
     startTransition(async () => {
       const res = await createSalesOrder({
@@ -83,7 +83,7 @@ export function NewSaleForm() {
         lines: lines.map((l) => ({ itemId: l.id, qty: l.qty, unitPrice: l.unitPrice })),
       })
       if (!res.ok) setError(res.error)
-      else router.push(`/parts-sales/${res.id}`)
+      else router.push(asQuote ? `/parts-sales/${res.id}/quote` : `/parts-sales/${res.id}`)
     })
   }
 
@@ -308,7 +308,17 @@ export function NewSaleForm() {
         >
           Save as draft
         </button>
-        <p className="text-xs text-muted-foreground">Sending to the store holds the parts for 48 hours.</p>
+        <button
+          type="button"
+          disabled={pending || lines.length === 0}
+          onClick={() => submit(false, true)}
+          className="h-10 rounded-md border border-border px-4 text-sm hover:bg-muted disabled:opacity-50"
+        >
+          Save as quote
+        </button>
+        <p className="text-xs text-muted-foreground">
+          Sending to the store holds the parts for 48 hours. A quote does not hold stock; send it to the store later from the sale page.
+        </p>
       </Card>
     </div>
   )

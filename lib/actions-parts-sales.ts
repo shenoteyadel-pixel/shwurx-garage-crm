@@ -193,64 +193,67 @@ export async function cancelSalesOrder(orderId: string, reason: string): Promise
   }
 }
 
-/** Owner-only: change selling prices and discounts before the order is invoiced. Quantities stay as issued. */
+const EDIT_ERRORS: Record<string, string> = {
+  OWNER_ONLY: "Only the owner can edit this order.",
+  ORDER_NOT_FOUND: "Order not found.",
+  CANNOT_EDIT: "This order can no longer be edited.",
+  ALL_LINES_REQUIRED: "Send every line of the order.",
+  LINE_NOT_ON_ORDER: "One of the lines is not on this order.",
+  BAD_QTY: "Quantity must be a whole number above 0.",
+  BAD_PRICE: "Enter a valid selling price.",
+  BAD_DISCOUNT: "A line discount is more than the line total.",
+  BAD_ORDER_DISCOUNT: "Order discount can't be more than the subtotal.",
+}
+
+/**
+ * Owner-only: change quantities, selling prices and discounts before the order is invoiced.
+ * Lowering a quantity puts the extra parts back in stock; raising it reserves the extra from the store.
+ */
 export async function updateSalesOrderPrices(input: {
   orderId: string
   discount: number
-  lines: { id: string; unitPrice: number; discount: number }[]
+  lines: { id: string; qty: number; unitPrice: number; discount: number }[]
 }): Promise<SalesResult> {
   try {
     const ctx = await requirePermission("parts_sales.manage")
-    if (ctx.role !== "owner") return { ok: false, error: "Only the owner can edit this order." }
+    if (ctx.role !== "owner") return { ok: false, error: EDIT_ERRORS.OWNER_ONLY }
     if (!UUID.test(input.orderId)) return { ok: false, error: "Invalid order." }
     if (!Array.isArray(input.lines) || input.lines.length === 0 || input.lines.length > 100) return { ok: false, error: "Nothing to save." }
 
-    const svc = createServiceClient()
-    const { data: so } = await svc.from("parts_sales_orders").select("id, status, invoice_id, vat_rate, total").eq("id", input.orderId).maybeSingle()
-    if (!so) return { ok: false, error: "Order not found." }
-    if (so.invoice_id || !["draft", "confirmed", "reserved", "issued"].includes(so.status)) {
-      return { ok: false, error: "This order can no longer be edited." }
-    }
-    const { data: items, error: itemErr } = await svc.from("parts_sales_order_items").select("id, quantity").eq("order_id", so.id)
-    if (itemErr) return { ok: false, error: itemErr.message }
-    const qtyById = new Map((items ?? []).map((i) => [i.id as string, Number(i.quantity)]))
-
-    const updates: { id: string; unit_price: number; discount: number; line_total: number }[] = []
+    const lines = []
     for (const l of input.lines) {
-      const qty = qtyById.get(String(l.id))
-      if (qty === undefined) return { ok: false, error: "One of the lines is not on this order." }
+      if (!UUID.test(String(l.id))) return { ok: false, error: EDIT_ERRORS.LINE_NOT_ON_ORDER }
+      const qty = Number(l.qty)
       const price = round2(Number(l.unitPrice))
       const disc = round2(Number(l.discount ?? 0))
-      if (!Number.isFinite(price) || price < 0 || price > 1_000_000) return { ok: false, error: "Enter a valid selling price." }
-      if (!Number.isFinite(disc) || disc < 0 || disc > qty * price) return { ok: false, error: "A line discount is more than the line total." }
-      updates.push({ id: l.id, unit_price: price, discount: disc, line_total: round2(qty * price - disc) })
+      if (!Number.isInteger(qty) || qty <= 0 || qty > 10000) return { ok: false, error: EDIT_ERRORS.BAD_QTY }
+      if (!Number.isFinite(price) || price < 0 || price > 1_000_000) return { ok: false, error: EDIT_ERRORS.BAD_PRICE }
+      if (!Number.isFinite(disc) || disc < 0 || disc > qty * price) return { ok: false, error: EDIT_ERRORS.BAD_DISCOUNT }
+      lines.push({ id: l.id, qty, unit_price: price, discount: disc })
     }
-    if (updates.length !== qtyById.size) return { ok: false, error: "Send every line of the order." }
-
-    const subtotal = round2(updates.reduce((s, u) => s + u.line_total, 0))
     const discount = round2(Number(input.discount ?? 0))
-    if (!Number.isFinite(discount) || discount < 0 || discount > subtotal) return { ok: false, error: "Order discount can't be more than the subtotal." }
-    const vatRate = Number(so.vat_rate) || VAT_RATE
-    const vat = round2(((subtotal - discount) * vatRate) / 100)
-    const total = round2(subtotal - discount + vat)
+    if (!Number.isFinite(discount) || discount < 0) return { ok: false, error: EDIT_ERRORS.BAD_ORDER_DISCOUNT }
 
-    for (const u of updates) {
-      const { error } = await svc
-        .from("parts_sales_order_items")
-        .update({ unit_price: u.unit_price, discount: u.discount, line_total: u.line_total })
-        .eq("id", u.id)
-        .eq("order_id", so.id)
-      if (error) return { ok: false, error: error.message }
+    const db = await createClient()
+    const { data: before } = await db.from("parts_sales_orders").select("total").eq("id", input.orderId).maybeSingle()
+    const { data: status, error } = await db.rpc("sales_order_owner_edit", {
+      p_order: input.orderId,
+      p_lines: lines,
+      p_discount: discount,
+      p_reason: "Edited by owner",
+    })
+    if (error) {
+      const code = Object.keys(EDIT_ERRORS).find((k) => error.message.includes(k))
+      return code ? { ok: false, error: EDIT_ERRORS[code] } : fail(new Error(error.message))
     }
-    const { error } = await svc
-      .from("parts_sales_orders")
-      .update({ subtotal, discount, vat_amount: vat, total, updated_at: new Date().toISOString() })
-      .eq("id", so.id)
-      .is("invoice_id", null)
-    if (error) return { ok: false, error: error.message }
 
-    await logAction(ctx, "parts_sales.edit_prices", "parts_sales_order", so.id, { old_total: Number(so.total), new_total: total })
-    refresh(so.id)
+    const { data: after } = await db.from("parts_sales_orders").select("total").eq("id", input.orderId).maybeSingle()
+    await logAction(ctx, "parts_sales.edit", "parts_sales_order", input.orderId, {
+      old_total: Number(before?.total ?? 0),
+      new_total: Number(after?.total ?? 0),
+      status,
+    })
+    refresh(input.orderId)
     return { ok: true }
   } catch (e) {
     return fail(e)

@@ -1,13 +1,15 @@
 import type { LeadRow } from "@/lib/actions-leads"
 import { leadCampaignName } from "@/lib/lead-origin"
 import { isManualLeadSource } from "@/lib/manual-lead"
+import { isLabSource } from "@/lib/automotive-lab/sources"
 
-export type LeadSourceKey = "all" | "google_ads" | "meta" | "website" | "manual"
+export type LeadSourceKey = "all" | "google_ads" | "meta" | "lab" | "website" | "manual"
 
 export const SOURCE_FILTERS: { key: LeadSourceKey; label: string }[] = [
   { key: "all", label: "All sources" },
   { key: "google_ads", label: "Google Ads" },
   { key: "meta", label: "Meta (Facebook / Instagram)" },
+  { key: "lab", label: "Automotive Lab only" },
   { key: "website", label: "Website & other" },
   { key: "manual", label: "WhatsApp / phone (staff entry)" },
 ]
@@ -16,6 +18,7 @@ export function leadSourceKey(source: string | null): Exclude<LeadSourceKey, "al
   if (isManualLeadSource(source)) return "manual"
   if (source === "google_ads") return "google_ads"
   if (source === "facebook" || source === "instagram") return "meta"
+  if (isLabSource(source)) return "lab"
   return "website"
 }
 

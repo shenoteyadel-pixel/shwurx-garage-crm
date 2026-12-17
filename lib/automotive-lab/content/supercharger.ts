@@ -1,0 +1,92 @@
+import { entry, fault } from "./entry"
+
+const SC_SERVICES: [string[], string[]] = [["Supercharger diagnostics", "Boost leak test"], ["فحص السوبرتشارجر", "اختبار تسرب الضغط"]]
+
+export const SUPERCHARGER_COMPONENTS = [
+  entry({
+    id: "drive-belt",
+    name: ["Drive belt and pulleys", "السير والبكرات"],
+    fn: ["Turns the supercharger directly from the crankshaft.", "يدير السوبرتشارجر مباشرة من عمود المرفق."],
+    principle: ["Because it is mechanically linked to the engine, boost arrives instantly with no lag, but it costs some engine power to drive.", "لأنه مرتبط ميكانيكياً بالمحرك يصل الضغط فوراً بدون تأخير، لكنه يستهلك جزءاً من قوة المحرك."],
+    symptoms: [["Squeal under acceleration", "Boost drops at high RPM", "Glazed or cracked belt"], ["صرير عند التسارع", "انخفاض الضغط في الدورات العالية", "سير لامع أو متشقق"]],
+    causes: [["Worn belt", "Weak tensioner", "Misaligned pulley"], ["سير متآكل", "شداد ضعيف", "بكرة غير مستقيمة"]],
+    checks: [["Belt condition and tension check", "Pulley alignment check", "Boost log at high RPM"], ["فحص حالة وشد السير", "فحص استقامة البكرات", "تسجيل الضغط في الدورات العالية"]],
+    services: [["Belt and tensioner replacement", "Supercharger diagnostics"], ["تغيير السير والشداد", "فحص السوبرتشارجر"]],
+  }),
+  entry({
+    id: "rotors",
+    name: ["Rotors or impeller", "الدوارات أو المروحة"],
+    fn: ["Move air into the intake faster than the engine can draw it alone.", "تدفع الهواء إلى السحب أسرع مما يسحبه المحرك وحده."],
+    principle: ["Roots and twin-screw types trap air between meshing lobes; a centrifugal type flings air outward like a turbo compressor.", "نوعا روتس والبرغي المزدوج يحبسان الهواء بين فصوص متداخلة، أما النوع الطارد المركزي فيدفع الهواء للخارج مثل ضاغط التيربو."],
+    symptoms: [["Rattle at idle", "Whine louder than normal", "Loss of boost"], ["خشخشة في الوضع الحر", "أنين أعلى من المعتاد", "فقدان الضغط"]],
+    causes: [["Worn coupler or bearings", "Debris ingested", "Low gear-case oil"], ["تآكل الوصلة أو المحامل", "دخول شوائب", "انخفاض زيت علبة التروس"]],
+    checks: [["Rotor play inspection", "Snout oil level check", "Listen with a stethoscope"], ["فحص خلوص الدوارات", "فحص زيت مقدمة السوبرتشارجر", "الاستماع بالسماعة"]],
+    services: SC_SERVICES,
+  }),
+  entry({
+    id: "sc-case",
+    name: ["Supercharger case", "غلاف السوبرتشارجر"],
+    fn: ["Holds the rotors with very tight clearances and channels air to the outlet.", "يحتضن الدوارات بخلوص ضيق جداً ويوجه الهواء إلى المخرج."],
+    principle: ["Clearances of a fraction of a millimetre stop compressed air leaking back to the inlet.", "خلوص بأجزاء من المليمتر يمنع رجوع الهواء المضغوط إلى المدخل."],
+    symptoms: [["Oil seeping from the front seal", "Scoring inside the case"], ["تسرب زيت من الحشوة الأمامية", "خدوش داخل الغلاف"]],
+    causes: [["Worn front seal", "Rotor contact from worn bearings"], ["تلف الحشوة الأمامية", "احتكاك الدوارات بسبب تآكل المحامل"]],
+    checks: [["Visual inspection", "Inlet inspection with a borescope"], ["فحص بصري", "فحص المدخل بالمنظار"]],
+    services: SC_SERVICES,
+  }),
+  entry({
+    id: "bypass-valve",
+    name: ["Bypass valve", "صمام التجاوز"],
+    fn: ["Recirculates air at idle and light throttle so the supercharger is not working for nothing.", "يعيد تدوير الهواء في الوضع الحر والتسارع الخفيف حتى لا يعمل السوبرتشارجر بلا فائدة."],
+    principle: ["Opened by manifold vacuum, it closes as you press the accelerator so boost can build.", "يفتحه التفريغ في مجمع السحب، ويُغلق عند الضغط على دواسة الوقود ليرتفع الضغط."],
+    symptoms: [["Low boost", "Poor fuel economy", "Surge at part throttle"], ["ضغط منخفض", "استهلاك وقود أعلى", "تذبذب عند التسارع الجزئي"]],
+    causes: [["Stuck valve", "Torn actuator diaphragm", "Leaking vacuum hose"], ["صمام عالق", "تمزق غشاء المشغل", "تسرب خرطوم التفريغ"]],
+    checks: [["Actuator vacuum test", "Boost log at full throttle"], ["اختبار تفريغ المشغل", "تسجيل الضغط عند التسارع الكامل"]],
+    services: SC_SERVICES,
+  }),
+  entry({
+    id: "sc-intercooler",
+    name: ["Intercooler", "المبرد البيني"],
+    fn: ["Cools the compressed air before it enters the cylinders.", "يبرد الهواء المضغوط قبل دخوله إلى الأسطوانات."],
+    principle: ["Squeezing air heats it; cooler air is denser, makes more power and reduces knock.", "ضغط الهواء يسخنه، والهواء البارد أكثف فيعطي قوة أكبر ويقلل الدق."],
+    symptoms: [["Power fades on hot days", "Higher intake temperature", "Coolant loss on water-to-air types"], ["ضعف القوة في الأيام الحارة", "ارتفاع حرارة السحب", "نقص سائل التبريد في الأنواع المائية"]],
+    causes: [["Blocked fins", "Failed intercooler pump", "Internal leak"], ["انسداد الزعانف", "تعطل طرمبة المبرد البيني", "تسرب داخلي"]],
+    checks: [["Intake air temperature log", "Pump operation check", "Pressure test"], ["تسجيل حرارة هواء السحب", "فحص عمل الطرمبة", "اختبار الضغط"]],
+    services: [["Intercooler service", "Cooling system diagnostics"], ["صيانة المبرد البيني", "فحص نظام التبريد"]],
+  }),
+]
+
+export const SUPERCHARGER_FAULTS = [
+  fault({
+    id: "belt-slip",
+    affects: ["drive-belt"],
+    name: ["Belt slip", "انزلاق السير"],
+    fn: ["The belt slips on the pulley, so the supercharger turns slower than it should.", "ينزلق السير على البكرة فيدور السوبرتشارجر أبطأ من المطلوب."],
+    principle: ["Slip grows with load and RPM, so boost falls away exactly when you want it most.", "يزداد الانزلاق مع الحمل والدورات، فيضعف الضغط عندما تحتاجه أكثر."],
+    symptoms: [["Squeal at full throttle", "Boost falls at high RPM"], ["صرير عند التسارع الكامل", "انخفاض الضغط في الدورات العالية"]],
+    causes: [["Stretched belt", "Weak tensioner", "Oil on the belt"], ["سير مرتخٍ", "شداد ضعيف", "زيت على السير"]],
+    checks: [["Belt tension check", "Compare rotor and engine speed"], ["فحص شد السير", "مقارنة سرعة الدوارات بسرعة المحرك"]],
+    services: [["Belt and tensioner replacement"], ["تغيير السير والشداد"]],
+  }),
+  fault({
+    id: "bypass-stuck-open",
+    affects: ["bypass-valve"],
+    name: ["Bypass valve stuck open", "صمام التجاوز عالق مفتوحاً"],
+    fn: ["Compressed air keeps recirculating instead of going into the engine.", "يستمر الهواء المضغوط في الدوران بدلاً من دخوله إلى المحرك."],
+    principle: ["The supercharger still spins and still uses power, but almost no boost reaches the cylinders.", "يستمر السوبرتشارجر في الدوران واستهلاك القوة، لكن الضغط لا يصل تقريباً إلى الأسطوانات."],
+    symptoms: [["Very low boost", "Car feels like it has no supercharger"], ["ضغط منخفض جداً", "السيارة تشعر وكأنها بلا سوبرتشارجر"]],
+    causes: [["Seized butterfly", "Failed actuator", "Disconnected vacuum line"], ["بوابة متيبسة", "مشغل معطل", "خط تفريغ مفصول"]],
+    checks: [["Actuator movement test", "Vacuum line inspection"], ["اختبار حركة المشغل", "فحص خطوط التفريغ"]],
+    services: SC_SERVICES,
+  }),
+  fault({
+    id: "coupler-wear",
+    affects: ["rotors"],
+    name: ["Worn rotor coupler", "تآكل وصلة الدوارات"],
+    fn: ["The rubber isolator between pulley and rotors wears, letting them knock against each other.", "تتآكل الوصلة المطاطية بين البكرة والدوارات فتتخبط ببعضها."],
+    principle: ["At idle the drive pulses make the loose parts rattle; under load the noise usually disappears.", "في الوضع الحر تسبب نبضات الدوران خشخشة، وتختفي غالباً تحت الحمل."],
+    symptoms: [["Marble-like rattle at idle", "Noise goes away when revving"], ["خشخشة تشبه الكرات في الوضع الحر", "يختفي الصوت عند رفع الدورات"]],
+    causes: [["Age and heat", "Aggressive pulley upgrade"], ["العمر والحرارة", "تركيب بكرة أصغر لزيادة الضغط"]],
+    checks: [["Rotor backlash check", "Listen at idle"], ["فحص خلوص الدوارات", "الاستماع في الوضع الحر"]],
+    services: SC_SERVICES,
+  }),
+]

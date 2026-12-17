@@ -1,0 +1,92 @@
+import { entry, fault } from "./entry"
+
+const TX_SERVICES: [string[], string[]] = [["Transmission diagnostics", "Transmission fluid service"], ["فحص ناقل الحركة", "تغيير زيت ناقل الحركة"]]
+
+export const TRANSMISSION_COMPONENTS = [
+  entry({
+    id: "torque-converter",
+    name: ["Torque converter", "محول العزم"],
+    fn: ["Connects the engine to the gearbox through fluid, so the car can stop in gear without stalling.", "يربط المحرك بناقل الحركة عبر السائل، فتتوقف السيارة وهي معشقة دون أن ينطفئ المحرك."],
+    principle: ["The engine-driven impeller throws fluid at the turbine; at cruise a lock-up clutch joins them to stop slip. A DCT replaces this with two wet or dry clutches.", "تقذف المروحة المتصلة بالمحرك السائل نحو التوربين، وعند السرعة الثابتة يربطهما قابض القفل لمنع الانزلاق. ناقل DCT يستبدل ذلك بقابضين."],
+    symptoms: [["Shudder at 60–80 km/h", "Engine revs flare without speed", "Overheating"], ["رجفة بين 60 و80 كم/س", "ارتفاع الدورات دون زيادة السرعة", "ارتفاع الحرارة"]],
+    causes: [["Worn lock-up clutch", "Old fluid", "Failed stator clutch"], ["تآكل قابض القفل", "زيت قديم", "تعطل قابض الستاتور"]],
+    checks: [["Lock-up slip data", "Stall speed test", "Fluid condition"], ["بيانات انزلاق القفل", "اختبار سرعة التوقف", "حالة الزيت"]],
+    services: TX_SERVICES,
+  }),
+  entry({
+    id: "planetary-set",
+    name: ["Planetary gearset", "مجموعة التروس الكوكبية"],
+    fn: ["Gives several gear ratios from one compact set of gears.", "تعطي عدة نسب تروس من مجموعة صغيرة واحدة."],
+    principle: ["Holding the sun, ring or planet carrier still with a clutch or brake changes how input and output turn.", "تثبيت الترس الشمسي أو الحلقي أو حامل الكواكب بقابض أو فرامل يغير طريقة دوران المدخل والمخرج."],
+    symptoms: [["Whine in one gear only", "Metal in the fluid"], ["أنين في سرعة واحدة فقط", "معادن في الزيت"]],
+    causes: [["Worn bushings", "Fluid starvation"], ["تآكل الجلب", "نقص الزيت"]],
+    checks: [["Road test by gear", "Fluid pan inspection"], ["تجربة قيادة لكل سرعة", "فحص حوض الزيت"]],
+    services: TX_SERVICES,
+  }),
+  entry({
+    id: "clutch-packs",
+    name: ["Clutch packs", "حزم القوابض"],
+    fn: ["Lock parts of the gearset together to select each gear.", "تربط أجزاء مجموعة التروس معاً لاختيار كل سرعة."],
+    principle: ["Fluid pressure squeezes alternating friction and steel plates; a shift is one pack releasing as another applies.", "يضغط السائل على أقراص احتكاك ومعدن متبادلة، والتبديل هو تحرير حزمة وتطبيق أخرى."],
+    symptoms: [["Slipping or flaring between gears", "Harsh or delayed shifts", "Burnt fluid smell"], ["انزلاق أو ارتفاع الدورات بين السرعات", "تبديل عنيف أو متأخر", "رائحة زيت محترق"]],
+    causes: [["Worn friction material", "Low line pressure", "Overheating"], ["تآكل مادة الاحتكاك", "ضغط خط منخفض", "ارتفاع الحرارة"]],
+    checks: [["Shift adaptation data", "Line pressure test"], ["بيانات التكيف للتبديل", "اختبار ضغط الخط"]],
+    services: TX_SERVICES,
+  }),
+  entry({
+    id: "valve-body",
+    name: ["Valve body and solenoids", "جسم الصمامات والسولينويدات"],
+    fn: ["Routes pressurised fluid to the right clutch at the right moment.", "يوجه السائل المضغوط إلى القابض المناسب في اللحظة المناسبة."],
+    principle: ["The transmission computer pulses solenoids that move spool valves in a maze of channels.", "يرسل كمبيوتر ناقل الحركة نبضات للسولينويدات فتحرك صمامات داخل متاهة من القنوات."],
+    symptoms: [["Stuck in one gear (limp mode)", "Erratic shifts"], ["عالق في سرعة واحدة (وضع الطوارئ)", "تبديل غير منتظم"]],
+    causes: [["Dirty fluid", "Failed solenoid", "Wiring fault"], ["زيت متسخ", "سولينويد معطل", "عطل الأسلاك"]],
+    checks: [["Solenoid resistance test", "Fault code scan"], ["اختبار مقاومة السولينويد", "قراءة الأكواد"]],
+    services: TX_SERVICES,
+  }),
+  entry({
+    id: "output-shaft",
+    name: ["Output shaft", "عمود الخرج"],
+    fn: ["Sends the final, geared-down torque on to the wheels.", "ينقل العزم النهائي بعد التخفيض إلى العجلات."],
+    principle: ["Its speed is read by a sensor so the computer knows road speed and when to shift.", "يقرأ حساس سرعته ليعرف الكمبيوتر سرعة السيارة وموعد التبديل."],
+    symptoms: [["Clunk when selecting drive", "Leak at the rear seal"], ["ضربة عند التعشيق", "تسرب من الحشوة الخلفية"]],
+    causes: [["Worn bearing", "Failed seal"], ["تآكل المحمل", "تلف الحشوة"]],
+    checks: [["Speed sensor data", "Seal inspection"], ["بيانات حساس السرعة", "فحص الحشوة"]],
+    services: TX_SERVICES,
+  }),
+]
+
+export const TRANSMISSION_FAULTS = [
+  fault({
+    id: "clutch-slip",
+    affects: ["clutch-packs"],
+    name: ["Slipping clutch pack", "انزلاق حزمة القوابض"],
+    fn: ["The clutch for the higher gears cannot hold, so engine revs rise without more speed.", "قابض السرعات العالية لا يمسك فترتفع الدورات دون زيادة السرعة."],
+    principle: ["Slip turns power into heat, which burns the fluid and wears the plates even faster.", "الانزلاق يحول القوة إلى حرارة تحرق الزيت وتسرع تآكل الأقراص."],
+    symptoms: [["RPM flare on upshifts", "Burnt fluid smell"], ["ارتفاع الدورات عند التبديل", "رائحة زيت محترق"]],
+    causes: [["Worn plates", "Low line pressure"], ["أقراص متآكلة", "ضغط خط منخفض"]],
+    checks: [["Slip data by gear", "Fluid inspection"], ["بيانات الانزلاق لكل سرعة", "فحص الزيت"]],
+    services: TX_SERVICES,
+  }),
+  fault({
+    id: "converter-shudder",
+    affects: ["torque-converter"],
+    name: ["Torque converter shudder", "رجفة محول العزم"],
+    fn: ["The lock-up clutch grabs and releases rapidly instead of applying smoothly.", "يمسك قابض القفل ويفلت بسرعة بدلاً من التعشيق بسلاسة."],
+    principle: ["It feels like driving over rumble strips at steady speed.", "يشبه الإحساس القيادة فوق مطبات صغيرة على سرعة ثابتة."],
+    symptoms: [["Vibration at steady cruise", "Goes away when accelerating harder"], ["اهتزاز على السرعة الثابتة", "يختفي عند التسارع الأقوى"]],
+    causes: [["Degraded fluid", "Worn lock-up lining"], ["زيت متدهور", "تآكل بطانة القفل"]],
+    checks: [["Lock-up slip data", "Fluid condition"], ["بيانات انزلاق القفل", "حالة الزيت"]],
+    services: TX_SERVICES,
+  }),
+  fault({
+    id: "low-trans-fluid",
+    affects: ["valve-body", "clutch-packs"],
+    name: ["Low transmission fluid", "انخفاض زيت ناقل الحركة"],
+    fn: ["Not enough fluid to build full pressure, so shifts are late and the box overheats.", "لا يكفي الزيت لبناء الضغط الكامل فيتأخر التبديل وترتفع الحرارة."],
+    principle: ["Fluid is both the hydraulic medium and the coolant, so a small leak affects everything.", "الزيت هو وسط الهيدروليك والتبريد معاً، لذا أي تسرب صغير يؤثر على كل شيء."],
+    symptoms: [["Delayed engagement", "Slipping when hot", "Red spots under the car"], ["تأخر التعشيق", "انزلاق عند السخونة", "بقع حمراء تحت السيارة"]],
+    causes: [["Cooler line leak", "Pan gasket leak"], ["تسرب خط المبرد", "تسرب جوان الحوض"]],
+    checks: [["Fluid level check at temperature", "Leak inspection"], ["فحص المستوى على حرارة التشغيل", "فحص التسرب"]],
+    services: TX_SERVICES,
+  }),
+]

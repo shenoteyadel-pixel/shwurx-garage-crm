@@ -55,6 +55,15 @@ function Readouts({ module, data, lang, t }: { module: LabModule; data: Telemetr
       { k: t.shaft, v: `~${data.shaftK ?? 0}k rpm` },
       { k: t.wastegate, v: data.wastegate ? t.open_ : t.closed },
     )
+  } else if (module.readouts) {
+    for (const r of module.readouts) {
+      const raw = data[r.key]
+      let v = "—"
+      if (r.kind === "bool") v = raw ? (r.on?.[lang] ?? t.on) : (r.off?.[lang] ?? t.off)
+      else if (r.kind === "text") v = raw === null || raw === undefined || raw === "" ? "—" : `${r.prefix ?? ""}${raw}`
+      else if (raw !== null && raw !== undefined) v = `${Number(raw).toFixed(r.digits ?? 0)}${r.unit ? ` ${r.unit}` : ""}`
+      rows.push({ k: r.label[lang], v, warn: r.warn ? !!data[r.warn] : false })
+    }
   } else if (module.id === "cooling-system") {
     rows.push(
       { k: t.coolantTemp, v: `${data.temp ?? 0} °C`, warn: !!data.overheating },
@@ -246,10 +255,10 @@ export function LabExperience({
             <h2 className="font-mono text-xs uppercase tracking-wider text-muted-foreground">{t.controls}</h2>
             <label className="flex flex-col gap-2">
               <span className="flex justify-between text-sm">
-                <span>{t.rpm}</span>
-                <span className="font-mono" dir="ltr">{sim.rpm} rpm</span>
+                <span>{cfg.drive?.label[lang] ?? t.rpm}</span>
+                <span className="font-mono" dir="ltr">{sim.rpm} {cfg.drive?.unit ?? "rpm"}</span>
               </span>
-              <input type="range" min={cfg.rpm.min} max={cfg.rpm.max} step={100} value={sim.rpm} onChange={(e) => set({ rpm: Number(e.target.value) })} className="accent-primary" />
+              <input type="range" min={cfg.rpm.min} max={cfg.rpm.max} step={cfg.rpm.step ?? 100} value={sim.rpm} onChange={(e) => set({ rpm: Number(e.target.value) })} className="accent-primary" />
             </label>
             <label className="flex flex-col gap-2">
               <span className="flex justify-between text-sm">

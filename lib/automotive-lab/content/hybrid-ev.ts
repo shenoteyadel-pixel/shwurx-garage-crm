@@ -1,0 +1,92 @@
+import { entry, fault } from "./entry"
+
+const EV_SERVICES: [string[], string[]] = [["Hybrid and EV diagnostics", "High-voltage system inspection"], ["فحص السيارات الهجينة والكهربائية", "فحص نظام الجهد العالي"]]
+
+export const EV_COMPONENTS = [
+  entry({
+    id: "hv-battery",
+    name: ["High-voltage battery", "بطارية الجهد العالي"],
+    fn: ["Stores the energy that drives the electric motor, typically 300–800 volts.", "تخزن الطاقة التي تشغل المحرك الكهربائي، عادة بين 300 و800 فولت."],
+    principle: ["Hundreds of cells are managed by a battery management system that balances them and keeps them in a safe temperature window.", "مئات الخلايا يديرها نظام إدارة البطارية الذي يوازنها ويبقيها ضمن نطاق حرارة آمن."],
+    symptoms: [["Reduced range", "Power limited in heat", "Slow charging"], ["مدى أقل", "قوة محدودة في الحر", "شحن بطيء"]],
+    causes: [["Cell ageing", "Cooling system fault", "Cell imbalance"], ["تقادم الخلايا", "عطل نظام التبريد", "عدم توازن الخلايا"]],
+    checks: [["Battery health report", "Cell voltage spread", "Coolant loop check"], ["تقرير صحة البطارية", "فرق جهد الخلايا", "فحص دائرة التبريد"]],
+    services: EV_SERVICES,
+  }),
+  entry({
+    id: "inverter",
+    name: ["Inverter", "العاكس (الإنفرتر)"],
+    fn: ["Converts the battery's DC into three-phase AC for the motor, and back again when braking.", "يحول التيار المستمر من البطارية إلى تيار متردد ثلاثي الطور للمحرك، والعكس عند الفرملة."],
+    principle: ["Power transistors switch thousands of times per second to shape the current; frequency sets motor speed.", "ترانزستورات القدرة تتبدل آلاف المرات في الثانية لتشكيل التيار، والتردد يحدد سرعة المحرك."],
+    symptoms: [["Sudden loss of drive", "Warning to stop safely", "Whine changing with speed"], ["فقدان مفاجئ للدفع", "تحذير بالتوقف بأمان", "أنين يتغير مع السرعة"]],
+    causes: [["Overheating", "Coolant pump failure", "Internal component failure"], ["ارتفاع الحرارة", "تعطل طرمبة التبريد", "عطل داخلي"]],
+    checks: [["High-voltage system scan", "Inverter coolant check"], ["قراءة نظام الجهد العالي", "فحص تبريد العاكس"]],
+    services: EV_SERVICES,
+  }),
+  entry({
+    id: "e-motor",
+    name: ["Electric motor", "المحرك الكهربائي"],
+    fn: ["Turns electrical energy into rotation, with full torque from a standstill.", "يحول الطاقة الكهربائية إلى دوران مع عزم كامل من الثبات."],
+    principle: ["A rotating magnetic field in the stator drags the rotor around; driven by the wheels it becomes a generator.", "مجال مغناطيسي دوار في الجزء الثابت يسحب الدوار، وعندما تديره العجلات يصبح مولداً."],
+    symptoms: [["Grinding or humming", "Vibration at speed"], ["صوت احتكاك أو طنين", "اهتزاز على السرعة"]],
+    causes: [["Bearing wear", "Insulation fault"], ["تآكل المحامل", "عطل في العزل"]],
+    checks: [["Insulation resistance test", "Noise diagnosis"], ["اختبار مقاومة العزل", "تشخيص الصوت"]],
+    services: EV_SERVICES,
+  }),
+  entry({
+    id: "reduction-gear",
+    name: ["Reduction gear", "علبة التخفيض"],
+    fn: ["Slows the fast-spinning motor down to wheel speed and multiplies torque.", "تخفض سرعة المحرك العالية إلى سرعة العجلات وتضاعف العزم."],
+    principle: ["Most EVs use one fixed ratio of around 9:1 because the motor works across a very wide speed range.", "معظم السيارات الكهربائية تستخدم نسبة ثابتة حوالي 9:1 لأن المحرك يعمل على نطاق سرعات واسع جداً."],
+    symptoms: [["Whine at certain speeds", "Clunk when changing from drive to reverse"], ["أنين عند سرعات معينة", "ضربة عند التبديل بين الأمام والخلف"]],
+    causes: [["Low gear oil", "Bearing wear"], ["انخفاض زيت التروس", "تآكل المحامل"]],
+    checks: [["Gear oil check", "Road test for noise"], ["فحص زيت التروس", "تجربة قيادة للصوت"]],
+    services: EV_SERVICES,
+  }),
+  entry({
+    id: "charge-port",
+    name: ["Charge port and on-board charger", "منفذ الشحن والشاحن الداخلي"],
+    fn: ["Accept power from a charger and convert AC home charging into DC for the battery.", "يستقبلان الطاقة من الشاحن ويحولان شحن المنزل المتردد إلى تيار مستمر للبطارية."],
+    principle: ["DC fast chargers bypass the on-board charger and feed the battery directly, under battery-management control.", "الشواحن السريعة تتجاوز الشاحن الداخلي وتغذي البطارية مباشرة تحت تحكم نظام إدارة البطارية."],
+    symptoms: [["Charging stops or will not start", "Cable will not unlock"], ["الشحن يتوقف أو لا يبدأ", "الكابل لا ينفك"]],
+    causes: [["Damaged pins", "On-board charger fault", "Locking actuator fault"], ["أطراف تالفة", "عطل الشاحن الداخلي", "عطل مشغل القفل"]],
+    checks: [["Charge session log", "Port inspection"], ["سجل جلسات الشحن", "فحص المنفذ"]],
+    services: EV_SERVICES,
+  }),
+]
+
+export const EV_FAULTS = [
+  fault({
+    id: "battery-overheat",
+    affects: ["hv-battery"],
+    name: ["Battery overheating", "ارتفاع حرارة البطارية"],
+    fn: ["The battery management system cuts power to protect the cells.", "يخفض نظام إدارة البطارية القوة لحماية الخلايا."],
+    principle: ["Hot cells age faster and can become unsafe, so power and fast-charging speed are limited.", "الخلايا الساخنة تتقادم أسرع وقد تصبح غير آمنة، لذا تُحدّ القوة وسرعة الشحن السريع."],
+    symptoms: [["Reduced power warning", "Slow DC charging", "Cooling fans running hard"], ["تحذير قوة محدودة", "شحن سريع بطيء", "المراوح تعمل بقوة"]],
+    causes: [["Battery coolant pump fault", "Low coolant", "Blocked chiller"], ["تعطل طرمبة تبريد البطارية", "انخفاض سائل التبريد", "انسداد المبرد"]],
+    checks: [["Battery temperature data", "Coolant loop test"], ["بيانات حرارة البطارية", "اختبار دائرة التبريد"]],
+    services: EV_SERVICES,
+  }),
+  fault({
+    id: "inverter-fault",
+    affects: ["inverter"],
+    name: ["Inverter fault", "عطل العاكس"],
+    fn: ["The motor can no longer be powered, so the car loses drive.", "لا يمكن تغذية المحرك بعد الآن فتفقد السيارة الدفع."],
+    principle: ["The system opens its high-voltage contactors to make itself safe.", "يفتح النظام موصلات الجهد العالي ليصبح آمناً."],
+    symptoms: [["Stop safely warning", "No drive"], ["تحذير بالتوقف بأمان", "لا يوجد دفع"]],
+    causes: [["Overheated transistors", "Coolant pump failure"], ["ترانزستورات محترقة من الحرارة", "تعطل طرمبة التبريد"]],
+    checks: [["High-voltage system scan", "Insulation test"], ["قراءة نظام الجهد العالي", "اختبار العزل"]],
+    services: EV_SERVICES,
+  }),
+  fault({
+    id: "cell-imbalance",
+    affects: ["hv-battery"],
+    name: ["Cell imbalance", "عدم توازن الخلايا"],
+    fn: ["One group of cells is weaker, so the whole pack is limited by it.", "مجموعة خلايا أضعف فتُحد البطارية كلها بسببها."],
+    principle: ["Charging stops when the strongest cell is full and driving stops when the weakest is empty, cutting usable range.", "يتوقف الشحن عندما تمتلئ أقوى خلية ويتوقف الدفع عندما تفرغ أضعفها، فينقص المدى الفعلي."],
+    symptoms: [["Range drops suddenly near low charge", "Range estimate jumps"], ["المدى ينخفض فجأة عند الشحن المنخفض", "تقدير المدى يقفز"]],
+    causes: [["Cell ageing", "Balancing circuit fault"], ["تقادم الخلايا", "عطل دائرة الموازنة"]],
+    checks: [["Cell voltage spread", "Battery health report"], ["فرق جهد الخلايا", "تقرير صحة البطارية"]],
+    services: EV_SERVICES,
+  }),
+]

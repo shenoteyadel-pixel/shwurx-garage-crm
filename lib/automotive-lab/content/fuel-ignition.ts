@@ -1,0 +1,103 @@
+import { entry, fault } from "./entry"
+
+const FUEL_SERVICES: [string[], string[]] = [["Fuel system diagnostics", "Injector cleaning"], ["فحص نظام الوقود", "تنظيف البخاخات"]]
+const IGN_SERVICES: [string[], string[]] = [["Ignition diagnostics", "Spark plug replacement"], ["فحص نظام الإشعال", "تغيير البواجي"]]
+
+export const FUEL_COMPONENTS = [
+  entry({
+    id: "fuel-pump",
+    name: ["In-tank fuel pump", "طرمبة البنزين في الخزان"],
+    fn: ["Sends fuel from the tank to the engine bay at low pressure.", "ترسل الوقود من الخزان إلى المحرك بضغط منخفض."],
+    principle: ["An electric pump sits in the fuel, which also cools it; running on near-empty shortens its life.", "طرمبة كهربائية مغمورة في الوقود الذي يبردها أيضاً، والقيادة بخزان شبه فارغ تقصر عمرها."],
+    symptoms: [["Long cranking", "Power loss at high speed", "Whine from the tank"], ["تأخر التشغيل", "ضعف القوة على السرعات العالية", "أنين من الخزان"]],
+    causes: [["Worn pump motor", "Clogged strainer", "Poor wiring"], ["تآكل محرك الطرمبة", "انسداد المصفاة", "ضعف التوصيلات"]],
+    checks: [["Low-pressure fuel test", "Pump current check"], ["اختبار ضغط الوقود المنخفض", "فحص تيار الطرمبة"]],
+    services: FUEL_SERVICES,
+  }),
+  entry({
+    id: "hp-pump",
+    name: ["High-pressure pump", "طرمبة الضغط العالي"],
+    fn: ["Raises fuel pressure to over 100 bar for direct injection.", "ترفع ضغط الوقود إلى أكثر من 100 بار للحقن المباشر."],
+    principle: ["A cam on the camshaft drives a small plunger; a valve meters how much fuel is pressurised.", "كامة على عمود الكامات تحرك مكبساً صغيراً، وصمام يحدد كمية الوقود المضغوط."],
+    symptoms: [["Rail pressure codes", "Stalling", "Ticking from the pump"], ["أكواد ضغط السكة", "انطفاء المحرك", "طقطقة من الطرمبة"]],
+    causes: [["Worn cam follower", "Failed metering valve"], ["تآكل تابع الكامة", "تعطل صمام القياس"]],
+    checks: [["Rail pressure vs. target log", "Follower inspection"], ["تسجيل ضغط السكة مقابل المستهدف", "فحص التابع"]],
+    services: FUEL_SERVICES,
+  }),
+  entry({
+    id: "injectors",
+    name: ["Fuel injectors", "البخاخات"],
+    fn: ["Spray a precise, finely atomised amount of fuel into each cylinder.", "ترش كمية دقيقة من الوقود على شكل رذاذ ناعم في كل أسطوانة."],
+    principle: ["The engine computer opens each injector for a few milliseconds; longer pulse means more fuel.", "يفتح الكمبيوتر كل بخاخ لأجزاء من الثانية، وكلما طالت المدة زاد الوقود."],
+    symptoms: [["Rough idle", "Misfire on one cylinder", "Fuel smell"], ["اهتزاز في الوضع الحر", "تقطيع في أسطوانة واحدة", "رائحة بنزين"]],
+    causes: [["Carbon deposits", "Electrical fault", "Leaking seal"], ["ترسبات كربون", "عطل كهربائي", "تسرب الحشوة"]],
+    checks: [["Injector balance test", "Fuel trim analysis"], ["اختبار توازن البخاخات", "تحليل تصحيح الوقود"]],
+    services: FUEL_SERVICES,
+  }),
+  entry({
+    id: "ignition-coils",
+    name: ["Ignition coils", "الكويلات"],
+    fn: ["Turn 12 volts into the tens of thousands of volts needed to jump the spark plug gap.", "تحول 12 فولت إلى عشرات الآلاف من الفولتات اللازمة للشرارة."],
+    principle: ["Current builds a magnetic field; cutting it suddenly induces a very high voltage in the secondary winding.", "يبني التيار مجالاً مغناطيسياً، وقطعه فجأة يولد جهداً عالياً جداً في الملف الثانوي."],
+    symptoms: [["Misfire and flashing check-engine light", "Shaking under load"], ["تقطيع وضوء المحرك يومض", "اهتزاز تحت الحمل"]],
+    causes: [["Heat cracking", "Worn spark plugs overloading the coil"], ["تشقق من الحرارة", "بواجي متآكلة تُجهد الكويل"]],
+    checks: [["Swap coil test", "Misfire counter readings"], ["اختبار تبديل الكويل", "قراءة عداد التقطيع"]],
+    services: IGN_SERVICES,
+  }),
+  entry({
+    id: "spark-plugs",
+    name: ["Spark plugs", "البواجي"],
+    fn: ["Create the spark that ignites the air and fuel mixture.", "تصنع الشرارة التي تشعل خليط الهواء والوقود."],
+    principle: ["Timing is advanced at higher RPM so the flame has time to build pressure at the right moment.", "يتم تقديم التوقيت عند الدورات العالية حتى يكون للهب وقت لبناء الضغط في اللحظة المناسبة."],
+    symptoms: [["Hard starting", "Higher fuel consumption", "Hesitation"], ["صعوبة التشغيل", "زيادة استهلاك الوقود", "تردد عند التسارع"]],
+    causes: [["Worn electrodes", "Oil or carbon fouling"], ["تآكل الأقطاب", "اتساخ بالزيت أو الكربون"]],
+    checks: [["Plug inspection and gap check"], ["فحص البواجي والمسافة"]],
+    services: IGN_SERVICES,
+  }),
+  entry({
+    id: "crank-sensor",
+    name: ["Crankshaft position sensor", "حساس عمود المرفق"],
+    fn: ["Tells the engine computer exactly where each piston is.", "يخبر الكمبيوتر بموقع كل مكبس بدقة."],
+    principle: ["It reads the teeth on a trigger wheel; a missing-tooth gap marks top dead centre.", "يقرأ أسنان عجلة التوقيت، وفراغ السن المفقود يحدد النقطة الميتة العليا."],
+    symptoms: [["Cranks but will not start", "Stalling when hot"], ["يدور ولا يشتغل", "ينطفئ عند السخونة"]],
+    causes: [["Failed sensor", "Damaged wiring", "Debris on the tip"], ["تعطل الحساس", "تلف الأسلاك", "شوائب على الطرف"]],
+    checks: [["Signal check with scope", "Wiring inspection"], ["فحص الإشارة بالأوسيلوسكوب", "فحص الأسلاك"]],
+    services: IGN_SERVICES,
+  }),
+]
+
+export const FUEL_FAULTS = [
+  fault({
+    id: "weak-fuel-pump",
+    affects: ["fuel-pump", "hp-pump"],
+    name: ["Weak fuel pump", "ضعف طرمبة البنزين"],
+    fn: ["Fuel pressure falls under load, so the engine runs lean.", "ينخفض ضغط الوقود تحت الحمل فيعمل المحرك بخليط فقير."],
+    principle: ["Lean mixtures burn hot and slow; the engine computer may pull power to protect itself.", "الخليط الفقير يحترق ساخناً وببطء، وقد يخفض الكمبيوتر القوة لحماية المحرك."],
+    symptoms: [["Power loss at high RPM", "Hesitation", "Lean codes"], ["ضعف عند الدورات العالية", "تردد", "أكواد خليط فقير"]],
+    causes: [["Worn pump", "Clogged filter", "Voltage drop"], ["طرمبة متآكلة", "فلتر مسدود", "انخفاض الجهد"]],
+    checks: [["Fuel pressure under load", "Voltage drop test"], ["ضغط الوقود تحت الحمل", "اختبار انخفاض الجهد"]],
+    services: FUEL_SERVICES,
+  }),
+  fault({
+    id: "clogged-injector",
+    affects: ["injectors"],
+    name: ["Clogged injector (cyl. 2)", "بخاخ مسدود (الأسطوانة 2)"],
+    fn: ["One injector delivers too little fuel, so that cylinder misfires.", "بخاخ واحد يضخ وقوداً أقل فتتقطع تلك الأسطوانة."],
+    principle: ["The other cylinders work normally, giving a rhythmic shake at idle.", "تعمل الأسطوانات الأخرى طبيعياً، فيظهر اهتزاز منتظم في الوضع الحر."],
+    symptoms: [["Rough idle", "Misfire code for one cylinder"], ["اهتزاز في الوضع الحر", "كود تقطيع لأسطوانة واحدة"]],
+    causes: [["Carbon deposits", "Poor fuel quality"], ["ترسبات كربون", "جودة وقود سيئة"]],
+    checks: [["Injector balance test", "Swap test"], ["اختبار التوازن", "اختبار التبديل"]],
+    services: FUEL_SERVICES,
+  }),
+  fault({
+    id: "failed-coil",
+    affects: ["ignition-coils"],
+    name: ["Failed ignition coil (cyl. 3)", "كويل معطل (الأسطوانة 3)"],
+    fn: ["No spark in one cylinder, so its fuel goes out unburnt.", "لا توجد شرارة في أسطوانة واحدة فيخرج وقودها دون احتراق."],
+    principle: ["Unburnt fuel can overheat the catalytic converter, so the check-engine light flashes.", "الوقود غير المحترق قد يسخن المحول الحفاز، لذا يومض ضوء المحرك."],
+    symptoms: [["Flashing check-engine light", "Strong shake", "Fuel smell from exhaust"], ["ضوء المحرك يومض", "اهتزاز قوي", "رائحة بنزين من العادم"]],
+    causes: [["Coil insulation failure", "Worn spark plug"], ["انهيار عزل الكويل", "بوجيه متآكلة"]],
+    checks: [["Coil swap test", "Misfire counters"], ["اختبار تبديل الكويل", "عدادات التقطيع"]],
+    services: IGN_SERVICES,
+  }),
+]

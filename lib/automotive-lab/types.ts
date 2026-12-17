@@ -50,6 +50,21 @@ export interface ScenarioOption {
   label: L
 }
 
+/** One row in the viewer's readout panel, read from the scene's telemetry by key. */
+export interface ReadoutDef {
+  key: string
+  label: L
+  kind?: "num" | "bool" | "text"
+  unit?: string
+  digits?: number
+  prefix?: string
+  /** Telemetry key holding a boolean that turns the row red. */
+  warn?: string
+  /** Text for boolean rows; defaults to On / Off. */
+  on?: L
+  off?: L
+}
+
 export interface LabModule {
   id: LabModuleId
   category: LabCategoryId
@@ -60,10 +75,13 @@ export interface LabModule {
   seo: { title: L; description: L }
   /** Simulation tuning for the shared control panel. */
   sim?: {
-    rpm: { min: number; max: number; default: number }
+    rpm: { min: number; max: number; default: number; step?: number }
+    /** Relabels the main slider for systems that are not driven by engine speed. */
+    drive?: { label: L; unit: string }
     speed: { default: number }
     scenarios?: ScenarioOption[]
   }
+  readouts?: ReadoutDef[]
   components?: EduEntry[]
   faults?: FaultEntry[]
 }

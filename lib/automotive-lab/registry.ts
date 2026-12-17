@@ -12,14 +12,9 @@ import { SUSPENSION_COMPONENTS, SUSPENSION_FAULTS } from "./content/suspension"
 import { EV_COMPONENTS, EV_FAULTS } from "./content/hybrid-ev"
 
 export const LAB_BASE_PATH = "/automotive-lab"
-export const LAB_LEAD_SOURCE = "SWURX Automotive Lab"
-export const LAB_PARTS_SOURCE = "SWURX Automotive Lab Parts"
+export { LAB_LEAD_SOURCE, LAB_PARTS_SOURCE, isLabSource } from "./sources"
 /** Bump when module, component or fault IDs/content change, so CRM links can tell which content they reference. */
 export const LAB_CONTENT_VERSION = 2
-
-export function isLabSource(source: unknown): boolean {
-  return source === LAB_LEAD_SOURCE || source === LAB_PARTS_SOURCE
-}
 
 /** Deterministic per submission, so a retried request gets the same reference. */
 export function labLeadRef(seed: string): string {

@@ -7,6 +7,7 @@ import { conversionToken } from "@/lib/website/conversion-token"
 import { validatePhone } from "@/lib/website/intake-validate"
 import { checkContactVehicleShape, needsCatalogue, resolveContactVehicle, vehicleSummary } from "@/lib/website/contact-vehicle"
 import { getPublishedDocumentStrict } from "@/lib/website/store"
+import { LAB_LEAD_SOURCE, sanitizeLabContext } from "@/lib/automotive-lab/registry"
 
 export const runtime = "nodejs"
 
@@ -80,6 +81,8 @@ export async function POST(request: Request) {
     const rawMessage = typeof body?.message === "string" ? body.message.trim() : ""
     const summary = vehicleSummary(vehicle)
     const message = [summary, rawMessage].filter(Boolean).join("\n\n") || null
+    // Lab context is only accepted from the lab source and is re-validated against the module registry.
+    const lab = body?.source === LAB_LEAD_SOURCE ? sanitizeLabContext(body.lab) : null
     const supabase = createServiceClient()
     const { data, error } = await supabase.rpc("submit_lead", {
       p_name: name || null,
@@ -90,7 +93,8 @@ export async function POST(request: Request) {
         [vehicle.brandName, vehicle.serviceName].filter(Boolean).join(" · ") || (body?.serviceInterest ?? body?.service_interest ?? null),
       p_source: body?.source ?? "website",
       p_metadata: {
-        ...intakeMetadata(body, "contact", submissionId, []),
+        ...intakeMetadata(body, lab ? "automotive-lab" : "contact", submissionId, []),
+        ...(lab ?? {}),
         phone_digits: phoneCheck.digits,
         brand_slug: vehicle.brandSlug,
         service_slug: vehicle.serviceSlug,

@@ -63,7 +63,10 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       {preview && <PreviewBar label={previewLabel ?? "Draft"} />}
       <SiteHeader
         logo={siteLogo ? { url: siteLogo.url, alt: pick(siteLogo.alt, lang) || "SHWURX" } : null}
-        nav={visibleNav(doc, doc.nav.header).map((l) => ({ href: localePath(lang, l.href), label: pick(l.label, lang) }))}
+        nav={[
+          ...visibleNav(doc, doc.nav.header).map((l) => ({ href: localePath(lang, l.href), label: pick(l.label, lang) })),
+          { href: localePath(lang, "/automotive-lab"), label: ar ? "مختبر السيارات" : "Automotive Lab" },
+        ]}
         homeHref={localePath(lang, "/")}
         enquireHref={localePath(lang, doc.pages.appointment.visible ? "/appointment" : "/contact#enquire")}
         enquireLabel={ar ? "احجز موعداً" : "Book an appointment"}

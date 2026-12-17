@@ -4,6 +4,7 @@ import { isTeamPagePublic } from "@/lib/website/normalize"
 import { SITE_URL, localePath } from "@/lib/website/render"
 import { listPublishedArticles } from "@/lib/blog"
 import { liveLocales } from "@/lib/article-model"
+import { LAB_BASE_PATH, labModulePath, liveModules } from "@/lib/automotive-lab/registry"
 
 export const revalidate = 3600
 
@@ -17,7 +18,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ["/contact", doc.pages.contact.seo], ["/privacy", doc.pages.privacy.seo],
   ] as const
   const paths: string[] = staticPages.filter(([, seo]) => !seo.noindex).map(([path]) => path)
-  paths.push("/blog")
+  paths.push("/blog", LAB_BASE_PATH, ...liveModules().map((m) => labModulePath(m.id)))
   if (doc.pages.appointment.visible && !doc.pages.appointment.seo.noindex) paths.push("/appointment")
 
   if (isTeamPagePublic(doc) && !doc.pages.team.seo.noindex) paths.push("/team")

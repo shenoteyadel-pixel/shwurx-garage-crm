@@ -7,7 +7,7 @@ import { conversionToken } from "@/lib/website/conversion-token"
 import { validatePhone } from "@/lib/website/intake-validate"
 import { checkContactVehicleShape, needsCatalogue, resolveContactVehicle, vehicleSummary } from "@/lib/website/contact-vehicle"
 import { getPublishedDocumentStrict } from "@/lib/website/store"
-import { LAB_LEAD_SOURCE, sanitizeLabContext } from "@/lib/automotive-lab/registry"
+import { getLabModule, isLabSource, LAB_PARTS_SOURCE, labLeadRef, sanitizeLabContext } from "@/lib/automotive-lab/registry"
 
 export const runtime = "nodejs"
 
@@ -67,8 +67,10 @@ export async function POST(request: Request) {
     // any NEW-request catalogue check, so a since-hidden brand/service cannot turn
     // a response-loss retry into a 400. No metadata rewrite, no second alert.
     const submissionId = typeof body.submissionId === "string" && SUBMISSION_UUID.test(body.submissionId) ? body.submissionId : null
+    const fromLab = isLabSource(body?.source)
+    const reference = fromLab ? labLeadRef(submissionId ?? crypto.randomUUID()) : null
     const persisted = (outcome: "received" | "duplicate", id: string) =>
-      jsonWithCors(request, { ok: true, outcome, id, conversionToken: conversionToken("lead", id) })
+      jsonWithCors(request, { ok: true, outcome, id, reference, conversionToken: conversionToken("lead", id) })
     if (submissionId) {
       const existing = await findBySubmission("leads", submissionId)
       if (existing) return persisted("duplicate", existing)
@@ -82,7 +84,17 @@ export async function POST(request: Request) {
     const summary = vehicleSummary(vehicle)
     const message = [summary, rawMessage].filter(Boolean).join("\n\n") || null
     // Lab context is only accepted from the lab source and is re-validated against the module registry.
-    const lab = body?.source === LAB_LEAD_SOURCE ? sanitizeLabContext(body.lab) : null
+    const isParts = body?.source === LAB_PARTS_SOURCE
+    const rawLab = body?.lab && typeof body.lab === "object" ? (body.lab as Record<string, unknown>) : {}
+    const lab = fromLab ? sanitizeLabContext(isParts ? { ...rawLab, intent: "parts" } : rawLab) : null
+    if (fromLab && !lab) {
+      return jsonWithCors(request, { ok: false, outcome: "invalid", error: "invalid_lab_context" }, 400)
+    }
+    const labServiceInterest = lab
+      ? isParts
+        ? "Spare parts enquiry (Automotive Lab)"
+        : lab.lab_requested_service ?? (lab.lab_intent === "diagnostic" ? "Diagnostic (Automotive Lab)" : "Expert question (Automotive Lab)")
+      : null
     const supabase = createServiceClient()
     const { data, error } = await supabase.rpc("submit_lead", {
       p_name: name || null,
@@ -90,11 +102,13 @@ export async function POST(request: Request) {
       p_email: email || null,
       p_message: message,
       p_service_interest:
-        [vehicle.brandName, vehicle.serviceName].filter(Boolean).join(" · ") || (body?.serviceInterest ?? body?.service_interest ?? null),
+        labServiceInterest ??
+        ([vehicle.brandName, vehicle.serviceName].filter(Boolean).join(" · ") || (body?.serviceInterest ?? body?.service_interest ?? null)),
       p_source: body?.source ?? "website",
       p_metadata: {
-        ...intakeMetadata(body, lab ? "automotive-lab" : "contact", submissionId, []),
+        ...intakeMetadata(body, lab ? (isParts ? "automotive-lab-parts" : "automotive-lab") : "contact", submissionId, []),
         ...(lab ?? {}),
+        ...(reference ? { lead_ref: reference, submitted_at: new Date().toISOString() } : {}),
         phone_digits: phoneCheck.digits,
         brand_slug: vehicle.brandSlug,
         service_slug: vehicle.serviceSlug,
@@ -112,12 +126,27 @@ export async function POST(request: Request) {
     if (!data?.ok || !data?.id) return jsonWithCors(request, { ok: false, outcome: "error", error: data?.error ?? "not_persisted" }, 400)
 
     try {
-      await notifyByPermission("leads.manage", {
-        title: "New website enquiry",
-        body: `${name || "A visitor"} left an enquiry via the website.`,
-        type: "info",
-        link: "/leads",
-      })
+      if (lab && reference) {
+        const mod = getLabModule(lab.lab_module)
+        const comp = mod?.components?.find((c) => c.id === lab.lab_component)
+        const veh = [lab.lab_vehicle_make, lab.lab_vehicle_model, lab.lab_vehicle_year].filter(Boolean).join(" ")
+        const detail = [mod?.title.en, comp?.name.en, veh].filter(Boolean).join(" · ")
+        await notifyByPermission(isParts ? "parts_sales.manage" : "leads.manage", {
+          title: isParts
+            ? `Parts enquiry ${reference}`
+            : `${lab.lab_intent === "diagnostic" ? "Diagnostic booking" : "Lab question"} ${reference}`,
+          body: `${name || "A visitor"} via Automotive Lab${detail ? `: ${detail}` : ""}.`,
+          type: "info",
+          link: "/leads",
+        })
+      } else {
+        await notifyByPermission("leads.manage", {
+          title: "New website enquiry",
+          body: `${name || "A visitor"} left an enquiry via the website.`,
+          type: "info",
+          link: "/leads",
+        })
+      }
     } catch {
       /* notification is best-effort */
     }

@@ -3,8 +3,8 @@
 import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { ArrowLeft, ArrowRight, Maximize2, MessageCircle, Minimize2, Pause, Play, RotateCcw, Stethoscope, TriangleAlert } from "lucide-react"
-import type { LabLang, LabLeadContext, LabModule, SimState, Telemetry } from "@/lib/automotive-lab/types"
+import { ArrowLeft, ArrowRight, Maximize2, MessageCircle, Minimize2, Package, Pause, Play, RotateCcw, Stethoscope, TriangleAlert } from "lucide-react"
+import type { LabLang, LabLeadContext, LabLeadIntent, LabModule, SimState, Telemetry } from "@/lib/automotive-lab/types"
 import { labStrings, type LabStrings } from "@/lib/automotive-lab/ui-strings"
 import { DIFFICULTY_LABEL, LAB_CATEGORIES } from "@/lib/automotive-lab/registry"
 import { track } from "@/lib/site-track"
@@ -116,7 +116,11 @@ export function LabExperience({
   const [webgl, setWebgl] = useState<boolean | null>(null)
   const [fullscreen, setFullscreen] = useState(false)
   const [resetSignal, setResetSignal] = useState(0)
-  const [lead, setLead] = useState<"diagnostic" | "expert" | null>(null)
+  const [lead, setLead] = useState<LabLeadIntent | null>(null)
+  const openLead = (intent: LabLeadIntent) => {
+    setLead(intent)
+    track(intent === "parts" ? "lab_parts_open" : "lab_booking_open", { module: module.id, component: sim.selected ?? undefined, form_context: intent })
+  }
   const telemetry = useRef<Telemetry>({})
   const [readout, setReadout] = useState<Telemetry>({})
   const stage = useRef<HTMLDivElement>(null)
@@ -202,7 +206,10 @@ export function LabExperience({
                   sim={sim}
                   names={names}
                   faultAffects={fault?.affects ?? []}
-                  onSelect={(id) => set({ selected: id })}
+                  onSelect={(id) => {
+                    set({ selected: id })
+                    if (id) track("lab_component_select", { module: module.id, component: id, placement: "viewer" })
+                  }}
                   telemetry={telemetry}
                   resetSignal={resetSignal}
                 />
@@ -307,7 +314,11 @@ export function LabExperience({
                   <button
                     type="button"
                     aria-pressed={sim.selected === c.id}
-                    onClick={() => set({ selected: sim.selected === c.id ? null : c.id })}
+                    onClick={() => {
+                      const next = sim.selected === c.id ? null : c.id
+                      set({ selected: next })
+                      if (next) track("lab_component_select", { module: module.id, component: next, placement: "list" })
+                    }}
                     className={
                       "rounded-full border px-2.5 py-1 text-xs transition " +
                       (sim.selected === c.id ? "border-primary bg-primary text-primary-foreground" : "border-border hover:border-primary/60")
@@ -321,12 +332,16 @@ export function LabExperience({
           </section>
 
           <section className="flex flex-col gap-2 rounded-2xl border border-primary/40 bg-card p-4">
-            <button type="button" onClick={() => setLead("diagnostic")} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary font-semibold text-primary-foreground hover:opacity-90">
+            <button type="button" onClick={() => openLead("diagnostic")} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary font-semibold text-primary-foreground hover:opacity-90">
               <Stethoscope className="h-4 w-4" aria-hidden="true" />
               {t.book}
             </button>
+            <button type="button" onClick={() => openLead("parts")} className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border text-sm font-medium hover:bg-secondary">
+              <Package className="h-4 w-4" aria-hidden="true" />
+              {lang === "ar" ? "استفسار عن قطع الغيار" : "Ask about spare parts"}
+            </button>
             <div className="flex gap-2">
-              <button type="button" onClick={() => setLead("expert")} className="h-10 flex-1 rounded-lg border border-border text-sm font-medium hover:bg-secondary">
+              <button type="button" onClick={() => openLead("expert")} className="h-10 flex-1 rounded-lg border border-border text-sm font-medium hover:bg-secondary">
                 {t.ask}
               </button>
               {wa && (

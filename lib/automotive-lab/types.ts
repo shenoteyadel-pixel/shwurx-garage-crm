@@ -90,6 +90,8 @@ export interface LabLeadContext {
   module: LabModuleId
   component: string | null
   fault: string | null
-  intent: "diagnostic" | "expert"
+  intent: LabLeadIntent
   symptoms: string
 }
+
+export type LabLeadIntent = "diagnostic" | "expert" | "parts"

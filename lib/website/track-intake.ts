@@ -25,6 +25,12 @@ export const TRACK_EVENTS: ReadonlySet<string> = new Set([
   "appointment_persisted",
   "faq_expand",
   "gallery_open",
+  "lab_module_view",
+  "lab_component_select",
+  "lab_fault_select",
+  "lab_booking_open",
+  "lab_parts_open",
+  "lab_whatsapp_click",
 ])
 
 const METADATA_KEYS = [
@@ -38,6 +44,9 @@ const METADATA_KEYS = [
   "service_slug",
   "locale",
   "page_type",
+  "module_id",
+  "component_id",
+  "fault_id",
 ] as const
 
 const TOKEN = /^[A-Za-z0-9_.:-]{1,64}$/

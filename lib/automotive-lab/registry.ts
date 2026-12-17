@@ -5,6 +5,18 @@ import { COOLING_COMPONENTS, COOLING_FAULTS } from "./content/cooling"
 
 export const LAB_BASE_PATH = "/automotive-lab"
 export const LAB_LEAD_SOURCE = "SWURX Automotive Lab"
+export const LAB_PARTS_SOURCE = "SWURX Automotive Lab Parts"
+/** Bump when module, component or fault IDs/content change, so CRM links can tell which content they reference. */
+export const LAB_CONTENT_VERSION = 1
+
+export function isLabSource(source: unknown): boolean {
+  return source === LAB_LEAD_SOURCE || source === LAB_PARTS_SOURCE
+}
+
+/** Deterministic per submission, so a retried request gets the same reference. */
+export function labLeadRef(seed: string): string {
+  return "LAB-" + seed.replace(/[^a-fA-F0-9]/g, "").slice(0, 8).toUpperCase()
+}
 
 export const LAB_CATEGORIES: { id: LabCategoryId; label: L }[] = [
   { id: "engine", label: { en: "Engine Systems", ar: "أنظمة المحرك" } },
@@ -147,7 +159,33 @@ export function sanitizeLabContext(raw: unknown) {
     lab_module: mod.id,
     lab_component: known(mod.components, r.component),
     lab_fault: known(mod.faults, r.fault),
-    lab_intent: r.intent === "diagnostic" ? "diagnostic" : "expert",
-    lab_symptoms: typeof r.symptoms === "string" ? r.symptoms.trim().slice(0, 600) : "",
+    lab_intent: r.intent === "diagnostic" || r.intent === "parts" ? r.intent : "expert",
+    lab_symptoms: labText(r.symptoms, 600) ?? "",
+    lab_content_version: LAB_CONTENT_VERSION,
+    lab_vehicle_make: labText(r.vehicleMake, 40),
+    lab_vehicle_model: labText(r.vehicleModel, 40),
+    lab_vehicle_year: labYear(r.vehicleYear),
+    lab_vin: labVin(r.vin),
+    lab_requested_service: labText(r.requestedService, 80),
+    lab_part_request: labText(r.partRequest, 300),
   }
+}
+
+function labText(v: unknown, max: number): string | null {
+  if (typeof v !== "string") return null
+  const s = v.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max)
+  return s || null
+}
+
+function labYear(v: unknown): number | null {
+  const n = typeof v === "number" ? v : typeof v === "string" && /^\d{4}$/.test(v.trim()) ? Number(v) : NaN
+  return Number.isInteger(n) && n >= 1950 && n <= new Date().getFullYear() + 1 ? n : null
+}
+
+export const VIN_PATTERN = /^[A-HJ-NPR-Z0-9]{17}$/
+
+function labVin(v: unknown): string | null {
+  if (typeof v !== "string") return null
+  const s = v.replace(/\s+/g, "").toUpperCase()
+  return VIN_PATTERN.test(s) ? s : null
 }

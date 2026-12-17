@@ -178,6 +178,9 @@ export interface EventFields {
   brand_slug?: string | null
   service_slug?: string | null
   conversion_token?: string | null
+  module_id?: string | null
+  component_id?: string | null
+  fault_id?: string | null
 }
 
 const ENVELOPE_FIELDS = [
@@ -188,6 +191,9 @@ const ENVELOPE_FIELDS = [
   "destination",
   "platform",
   "error_code",
+  "module_id",
+  "component_id",
+  "fault_id",
 ] as const
 
 function rid(): string {
@@ -528,7 +534,7 @@ function sendFirstParty(name: string, env: Record<string, unknown>): SendResult 
   const attr = getAttribution().latest
   const pc = pageContext(window.location.pathname)
   const metadata: Record<string, unknown> = {}
-  for (const k of ["placement", "form_key", "form_context", "destination", "platform", "error_code", "brand_slug", "service_slug", "locale", "page_type"]) {
+  for (const k of ["placement", "form_key", "form_context", "destination", "platform", "error_code", "brand_slug", "service_slug", "locale", "page_type", "module_id", "component_id", "fault_id"]) {
     if (env[k] !== null && env[k] !== undefined) metadata[k] = env[k]
   }
   const body = JSON.stringify({
@@ -605,6 +611,9 @@ export function track(eventType: string, metadata: Record<string, unknown> = {})
       error_code: metadata.error_code as string | null,
       brand_slug: (metadata.brand_slug ?? metadata.brand) as string | null,
       service_slug: (metadata.service_slug ?? metadata.service) as string | null,
+      module_id: (metadata.module_id ?? metadata.module) as string | null,
+      component_id: (metadata.component_id ?? metadata.component) as string | null,
+      fault_id: (metadata.fault_id ?? metadata.fault) as string | null,
     }
     const env = envelope(name, fields)
     sendFirstParty(name, env)

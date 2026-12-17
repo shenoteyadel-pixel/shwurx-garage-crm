@@ -5,9 +5,42 @@ import { useEffect, useId, useRef, useState } from "react"
 import { CheckCircle2, Loader2, X } from "lucide-react"
 import { emitConversion, getAttribution, track } from "@/lib/site-track"
 import { validatePhone } from "@/lib/website/intake-validate"
-import { LAB_LEAD_SOURCE } from "@/lib/automotive-lab/registry"
+import { LAB_LEAD_SOURCE, LAB_PARTS_SOURCE, VIN_PATTERN } from "@/lib/automotive-lab/registry"
 import type { LabLang, LabLeadContext } from "@/lib/automotive-lab/types"
 import { labStrings } from "@/lib/automotive-lab/ui-strings"
+
+const FIELD_TEXT = {
+  en: {
+    vehicle: "Your vehicle",
+    make: "Brand",
+    model: "Model",
+    year: "Year",
+    vin: "VIN",
+    vinHint: "17 characters, from your registration card",
+    errVin: "Enter a valid 17-character VIN, or leave it empty.",
+    errYear: "Enter a 4-digit year.",
+    partsTitle: "Ask about spare parts",
+    partRequest: "Which part do you need?",
+    errPart: "Tell us which part you need.",
+    reference: "Your reference",
+    consent: "We only use these details to answer this request.",
+  },
+  ar: {
+    vehicle: "سيارتك",
+    make: "الماركة",
+    model: "الموديل",
+    year: "السنة",
+    vin: "رقم الشاسيه (VIN)",
+    vinHint: "17 خانة، من بطاقة الملكية",
+    errVin: "أدخل رقم شاسيه صحيح من 17 خانة، أو اتركه فارغاً.",
+    errYear: "أدخل سنة من 4 أرقام.",
+    partsTitle: "استفسار عن قطع الغيار",
+    partRequest: "ما القطعة التي تحتاجها؟",
+    errPart: "أخبرنا بالقطعة التي تحتاجها.",
+    reference: "رقمك المرجعي",
+    consent: "نستخدم هذه البيانات فقط للرد على طلبك.",
+  },
+} as const
 
 function newSubmissionId() {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -38,9 +71,12 @@ export function LabLeadDialog({
   const uid = useId()
   const submissionId = useRef(newSubmissionId())
   const [status, setStatus] = useState<"idle" | "sending" | "done">("idle")
-  const [errors, setErrors] = useState<{ name?: string; phone?: string }>({})
+  const f = FIELD_TEXT[lang]
+  const isParts = context.intent === "parts"
+  const [errors, setErrors] = useState<{ name?: string; phone?: string; year?: string; vin?: string; part?: string }>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [reference, setReference] = useState<string | null>(null)
 
   useEffect(() => {
     const d = ref.current
@@ -60,6 +96,10 @@ export function LabLeadDialog({
     const next: typeof errors = {}
     if (v("name").length < 2) next.name = t.errRequired
     if (!validatePhone(v("phone"), { required: true }).ok) next.phone = t.errPhone
+    if (v("year") && !/^(19[5-9]\d|20\d\d)$/.test(v("year"))) next.year = f.errYear
+    const vin = v("vin").replace(/\s+/g, "").toUpperCase()
+    if (vin && !VIN_PATTERN.test(vin)) next.vin = f.errVin
+    if (isParts && v("part").length < 2) next.part = f.errPart
     setErrors(next)
     setFormError(null)
     if (Object.keys(next).length) {
@@ -78,22 +118,31 @@ export function LabLeadDialog({
           name: v("name"),
           phone: v("phone"),
           email: v("email"),
-          message: [summary, symptoms].filter(Boolean).join("\n\n"),
-          serviceInterest: context.intent === "diagnostic" ? "Diagnostic (Automotive Lab)" : "Expert question (Automotive Lab)",
-          source: LAB_LEAD_SOURCE,
-          lab: { ...context, symptoms },
+          message: [summary, isParts ? `${f.partRequest} ${v("part")}` : "", symptoms].filter(Boolean).join("\n\n"),
+          serviceInterest: isParts ? "Spare parts enquiry (Automotive Lab)" : context.intent === "diagnostic" ? "Diagnostic (Automotive Lab)" : "Expert question (Automotive Lab)",
+          source: isParts ? LAB_PARTS_SOURCE : LAB_LEAD_SOURCE,
+          lab: {
+            ...context,
+            symptoms,
+            vehicleMake: v("make"),
+            vehicleModel: v("model"),
+            vehicleYear: v("year"),
+            vin,
+            partRequest: isParts ? v("part") : "",
+          },
           lang,
           submitPath: window.location.pathname,
           attribution: getAttribution(),
         }),
       })
-      const json = (await res.json().catch(() => ({}))) as { outcome?: string; id?: string | null; conversionToken?: unknown; fields?: Record<string, string> }
+      const json = (await res.json().catch(() => ({}))) as { outcome?: string; id?: string | null; reference?: string | null; conversionToken?: unknown; fields?: Record<string, string> }
       if (json.outcome === "dry_run") {
         setStatus("idle")
         setNotice(t.dryRun)
         return
       }
       if ((json.outcome === "received" || json.outcome === "duplicate") && json.id) {
+        setReference(typeof json.reference === "string" ? json.reference : null)
         setStatus("done")
         emitConversion(json.id, {
           form: "contact",
@@ -116,7 +165,7 @@ export function LabLeadDialog({
 
   const input =
     "h-11 w-full rounded-lg border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[invalid=true]:border-destructive"
-  const title = context.intent === "diagnostic" ? t.formTitleBook : t.formTitleAsk
+  const title = isParts ? f.partsTitle : context.intent === "diagnostic" ? t.formTitleBook : t.formTitleAsk
 
   return (
     <dialog
@@ -144,6 +193,12 @@ export function LabLeadDialog({
           <div role="status" className="flex flex-col gap-3">
             <CheckCircle2 className="h-8 w-8 text-primary" aria-hidden="true" />
             <p className="text-sm leading-relaxed text-muted-foreground">{t.doneBody}</p>
+            {reference && (
+              <p className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background/60 px-3 py-2 text-sm">
+                <span className="text-muted-foreground">{f.reference}</span>
+                <span className="font-mono font-semibold" dir="ltr">{reference}</span>
+              </p>
+            )}
           </div>
         ) : (
           <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
@@ -179,6 +234,38 @@ export function LabLeadDialog({
               </label>
               <input id={`${uid}-email`} name="email" type="email" autoComplete="email" dir="ltr" maxLength={120} className={`${input} text-start`} />
             </div>
+            <fieldset className="flex flex-col gap-3">
+              <legend className="mb-1.5 text-sm font-medium">
+                {f.vehicle} <span className="font-normal text-muted-foreground">({t.optional})</span>
+              </legend>
+              <div className="flex gap-2">
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  <label htmlFor={`${uid}-make`} className="text-xs text-muted-foreground">{f.make}</label>
+                  <input id={`${uid}-make`} name="make" maxLength={40} className={input} />
+                </div>
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  <label htmlFor={`${uid}-model`} className="text-xs text-muted-foreground">{f.model}</label>
+                  <input id={`${uid}-model`} name="model" maxLength={40} className={input} />
+                </div>
+                <div className="flex w-20 flex-col gap-1">
+                  <label htmlFor={`${uid}-year`} className="text-xs text-muted-foreground">{f.year}</label>
+                  <input id={`${uid}-year`} name="year" inputMode="numeric" maxLength={4} dir="ltr" className={input} aria-invalid={!!errors.year || undefined} aria-describedby={errors.year ? `${uid}-year-err` : undefined} />
+                </div>
+              </div>
+              {errors.year && <p id={`${uid}-year-err`} className="text-sm text-destructive">{errors.year}</p>}
+              <div className="flex flex-col gap-1">
+                <label htmlFor={`${uid}-vin`} className="text-xs text-muted-foreground">{f.vin}</label>
+                <input id={`${uid}-vin`} name="vin" maxLength={20} dir="ltr" autoCapitalize="characters" spellCheck={false} placeholder={f.vinHint} className={`${input} font-mono text-start uppercase placeholder:normal-case placeholder:font-sans`} aria-invalid={!!errors.vin || undefined} aria-describedby={errors.vin ? `${uid}-vin-err` : undefined} />
+                {errors.vin && <p id={`${uid}-vin-err`} className="text-sm text-destructive">{errors.vin}</p>}
+              </div>
+            </fieldset>
+            {isParts && (
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor={`${uid}-part`} className="text-sm font-medium">{f.partRequest}</label>
+                <input id={`${uid}-part`} name="part" maxLength={300} dir="auto" className={input} aria-invalid={!!errors.part || undefined} aria-describedby={errors.part ? `${uid}-part-err` : undefined} />
+                {errors.part && <p id={`${uid}-part-err`} className="text-sm text-destructive">{errors.part}</p>}
+              </div>
+            )}
             <div className="flex flex-col gap-1.5">
               <label htmlFor={`${uid}-message`} className="text-sm font-medium">
                 {t.message} <span className="font-normal text-muted-foreground">({t.optional})</span>
@@ -189,6 +276,7 @@ export function LabLeadDialog({
               {status === "sending" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
               {status === "sending" ? t.sending : t.submit}
             </button>
+            <p className="text-center text-xs text-muted-foreground">{f.consent}</p>
             {context.intent === "diagnostic" && (
               <Link href={bookingHref} className="text-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
                 {t.fullBooking}

@@ -59,6 +59,7 @@ import {
   Tag,
   Activity,
   Umbrella,
+  FlaskConical,
 } from "lucide-react"
 
 // Nav is grouped into labeled sections so every area — especially admin tools
@@ -114,6 +115,7 @@ const NAV_GROUPS = [
       { href: "/invoices", label: "Invoices", icon: FileText, anyOf: ["invoices.view"] },
       { href: "/parts-sales", label: "Spare Parts Sales", icon: ShoppingBag, anyOf: ["parts_sales.view"] },
       { href: "/marketing", label: "Website Control Center", icon: Megaphone, anyOf: ["marketing.view", "marketing.manage", "website.manage"] },
+      { href: "/automotive-lab", label: "Automotive Lab", icon: FlaskConical },
     ],
   },
   {
@@ -198,6 +200,7 @@ const ROLE_MENUS: Record<string, readonly string[]> = {
     "/appointments",
     "/customers",
     "/leads",
+    "/automotive-lab",
     "/invoices",
     "/loyalty/cards",
     "/insurance/claims",

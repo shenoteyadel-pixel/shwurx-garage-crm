@@ -65,16 +65,18 @@ export function LeadsBoard({
   canManage,
   canDelete = false,
   assignmentUnavailable = false,
+  initialSource = "all",
 }: {
   leads: LeadRow[]
   staff: StaffOption[]
   canManage: boolean
   canDelete?: boolean
   assignmentUnavailable?: boolean
+  initialSource?: LeadSourceKey
 }) {
   const [filter, setFilter] = useState<"all" | LeadStatus>("all")
   const [origin, setOrigin] = useState<"all" | LeadOriginKind>("all")
-  const [source, setSource] = useState<LeadSourceKey>("all")
+  const [source, setSource] = useState<LeadSourceKey>(initialSource)
 
   const sourceCounts = useMemo(() => {
     const c: Record<string, number> = { all: leads.length }

@@ -6,6 +6,7 @@ import { AppShell } from "@/components/app-shell"
 import { Card } from "@/components/ui"
 import { Inbox } from "lucide-react"
 import { LeadsBoard } from "@/components/leads-board"
+import { SOURCE_FILTERS } from "@/lib/lead-source"
 import { loadLeadsPageData } from "@/lib/leads-page-data"
 import { LeadsLoadError, StaffListUnavailableNotice } from "@/components/leads-load-notice"
 import { headers } from "next/headers"
@@ -98,8 +99,10 @@ async function loadAdSources(): Promise<AdSourceStatus[]> {
 export const metadata = { title: "Leads · SHWURX Auto Service Center" }
 export const dynamic = "force-dynamic"
 
-export default async function LeadsPage() {
+export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ source?: string }> }) {
   await requirePageAccess(["leads.view"], "Leads")
+  const { source: sourceParam } = await searchParams
+  const initialSource = SOURCE_FILTERS.find((s) => s.key === sourceParam)?.key ?? "all"
   const sync = syncMetaLeads()
   after(() => sync)
   await Promise.race([sync, new Promise((resolve) => setTimeout(resolve, META_SYNC_WAIT_MS))])
@@ -141,7 +144,7 @@ export default async function LeadsPage() {
             </div>
           </Card>
         ) : (
-          <LeadsBoard leads={result.leads} staff={result.staff} canManage={canManage} canDelete={canManage && user.role === "owner"} assignmentUnavailable={result.staffUnavailable} />
+          <LeadsBoard leads={result.leads} staff={result.staff} canManage={canManage} canDelete={canManage && user.role === "owner"} assignmentUnavailable={result.staffUnavailable} initialSource={initialSource} />
         )}
       </div>
     </AppShell>

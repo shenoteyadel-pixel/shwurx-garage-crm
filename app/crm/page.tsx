@@ -8,7 +8,8 @@ import { StageBarChart, RevenueAreaChart } from "@/components/dashboard-charts"
 import { CarFlow } from "@/components/car-flow"
 import { STAGES, STAGE_MAP, type Stage } from "@/lib/constants"
 import { formatCurrency, relativeHours } from "@/lib/utils"
-import { Car, Clock, CheckCircle2, PackageSearch, DollarSign, Wrench, ClipboardCheck, ThumbsUp, ScanLine, ShoppingCart, Landmark, FileDown, Wallet } from "lucide-react"
+import { Car, Clock, CheckCircle2, PackageSearch, DollarSign, Wrench, ClipboardCheck, ThumbsUp, ScanLine, ShoppingCart, Landmark, FileDown, Wallet, FlaskConical } from "lucide-react"
+import { LAB_LEAD_SOURCE, LAB_PARTS_SOURCE } from "@/lib/automotive-lab/sources"
 import { currentQuarter } from "@/lib/vat-report"
 import { Button } from "@/components/ui"
 import type { JobCardData } from "@/components/job-card"
@@ -234,6 +235,22 @@ export default async function DashboardPage({
     netVatQuarter = outputVatQuarter - inputVatQuarter
   }
 
+  const canViewLeads = ctx.permissions.has("leads.view")
+  let labLeadsTotal = 0
+  let labLeadsOpen = 0
+  if (canViewLeads) {
+    const { data: labRows } = await supabase
+      .from("leads")
+      .select("status, created_at")
+      .in("source", [LAB_LEAD_SOURCE, LAB_PARTS_SOURCE])
+      .is("metadata->>deleted_at", null)
+    for (const l of labRows ?? []) {
+      if (!inRange(l.created_at)) continue
+      labLeadsTotal++
+      if (l.status !== "converted" && l.status !== "lost") labLeadsOpen++
+    }
+  }
+
   // avg repair time (check-in -> delivered) in hours
   const repairTimes = delivered
     .filter((j) => j.approved_at || j.updated_at)
@@ -384,6 +401,22 @@ export default async function DashboardPage({
           hint={`Opened, ${rangeLabel}`}
           icon={Wrench}
         />
+        {canViewLeads && (
+          <Link
+            href="/leads?source=lab"
+            className="rounded-xl focus-visible:outline-2 focus-visible:outline-primary"
+            aria-label={`Automotive Lab leads: ${labLeadsTotal}, ${labLeadsOpen} open. Open Leads filtered to Automotive Lab`}
+          >
+            <StatCard
+              label="Automotive Lab Leads"
+              value={labLeadsTotal}
+              hint={`${labLeadsOpen} open, ${rangeLabel}`}
+              icon={FlaskConical}
+              accent="text-sky-400"
+              bg="bg-sky-500/10"
+            />
+          </Link>
+        )}
       </div>
 
       {/* Charts — workshop-wide insight only */}

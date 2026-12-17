@@ -1,9 +1,8 @@
 "use client"
 
-import { createContext, useContext, useMemo, useRef, type MutableRefObject, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useMemo, useRef, type MutableRefObject, type ReactNode } from "react"
 import * as THREE from "three"
 import { useFrame } from "@react-three/fiber"
-import { Html } from "@react-three/drei"
 import type { SimState, Telemetry } from "@/lib/automotive-lab/types"
 
 export interface SceneProps {
@@ -27,6 +26,42 @@ interface LabCtx {
   labels: boolean
   names: Record<string, string>
   faultAffects: string[]
+  labelRegistry: LabelRegistry
+}
+
+/** 3D anchors (registered by parts) paired with DOM labels (registered by the overlay). */
+export interface LabelRegistry {
+  anchors: Map<string, THREE.Object3D>
+  elements: Map<string, HTMLElement>
+}
+
+export function createLabelRegistry(): LabelRegistry {
+  return { anchors: new Map(), elements: new Map() }
+}
+
+/**
+ * Positions the DOM label overlay from inside the render loop. A single overlay replaces
+ * drei's Html, which mounts a separate React root per label and races React's dev double-mount.
+ */
+export function LabelProjector({ registry }: { registry: LabelRegistry }) {
+  const point = useMemo(() => new THREE.Vector3(), [])
+  useFrame(({ camera, size }) => {
+    for (const [id, el] of registry.elements) {
+      const node = registry.anchors.get(id)
+      if (!node) {
+        el.style.visibility = "hidden"
+        continue
+      }
+      node.updateWorldMatrix(true, false)
+      point.setFromMatrixPosition(node.matrixWorld).project(camera)
+      const behind = point.z > 1
+      const x = ((point.x + 1) / 2) * size.width
+      const y = ((1 - point.y) / 2) * size.height
+      el.style.visibility = behind ? "hidden" : "visible"
+      el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`
+    }
+  })
+  return null
 }
 
 const Ctx = createContext<LabCtx | null>(null)
@@ -57,18 +92,26 @@ export function Part({
   children: ReactNode
 }) {
   const ref = useRef<THREE.Group>(null)
+  const anchor = useRef<THREE.Object3D>(null)
   const ctx = useLab()
   const [ex, ey, ez] = explode
   const target = useMemo(() => new THREE.Vector3(ex, ey, ez), [ex, ey, ez])
+  const anchors = ctx.labelRegistry.anchors
+
+  useEffect(() => {
+    const node = anchor.current
+    if (!node) return
+    anchors.set(id, node)
+    return () => {
+      if (anchors.get(id) === node) anchors.delete(id)
+    }
+  }, [anchors, id])
 
   useFrame((_, dt) => {
     const g = ref.current
     if (!g) return
     g.position.lerp(ctx.exploded ? target : ZERO, 1 - Math.exp(-dt * 6))
   })
-
-  const selected = ctx.selected === id
-  const faulty = ctx.faultAffects.includes(id)
 
   return (
     <PartCtx.Provider value={id}>
@@ -87,22 +130,7 @@ export function Part({
         }}
       >
         {children}
-        {/* Html owns a separate React root; toggling visibility instead of unmounting avoids root-unmount races. */}
-        <Html position={labelAt} center zIndexRange={[30, 0]} style={{ pointerEvents: "none", display: ctx.labels || selected ? "block" : "none" }}>
-            <span
-              className={
-                "pointer-events-auto block cursor-pointer whitespace-nowrap rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide shadow-sm backdrop-blur " +
-                (selected
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : faulty
-                    ? "border-destructive/70 bg-background/85 text-destructive"
-                    : "border-border bg-background/80 text-foreground")
-              }
-              onClick={() => ctx.onSelect(id)}
-            >
-              {ctx.names[id] ?? id}
-            </span>
-          </Html>
+        <object3D ref={anchor} position={labelAt} />
       </group>
     </PartCtx.Provider>
   )

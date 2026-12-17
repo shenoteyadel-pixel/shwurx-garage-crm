@@ -10,11 +10,27 @@ import { createLabelRegistry, LabelProjector, LabSceneProvider, type SceneProps 
 import EngineScene from "./scenes/engine-scene"
 import TurboScene from "./scenes/turbo-scene"
 import CoolingScene from "./scenes/cooling-scene"
+import SuperchargerScene from "./scenes/supercharger-scene"
+import LubricationScene from "./scenes/lubrication-scene"
+import FuelIgnitionScene from "./scenes/fuel-ignition-scene"
+import TransmissionScene from "./scenes/transmission-scene"
+import DifferentialScene from "./scenes/differential-scene"
+import BrakesScene from "./scenes/brakes-scene"
+import SuspensionScene from "./scenes/suspension-scene"
+import HybridEvScene from "./scenes/hybrid-ev-scene"
 
 const SCENES: Partial<Record<LabModuleId, { Scene: ComponentType<SceneProps>; camera: [number, number, number] }>> = {
   "four-stroke-engine": { Scene: EngineScene, camera: [5.5, 3.2, 6.5] },
   turbocharger: { Scene: TurboScene, camera: [3.5, 2.6, 6.5] },
   "cooling-system": { Scene: CoolingScene, camera: [2.5, 2.8, 7.5] },
+  supercharger: { Scene: SuperchargerScene, camera: [3.5, 2.6, 6.8] },
+  lubrication: { Scene: LubricationScene, camera: [3.0, 2.4, 6.8] },
+  "fuel-ignition": { Scene: FuelIgnitionScene, camera: [3.5, 2.8, 7.0] },
+  transmission: { Scene: TransmissionScene, camera: [3.5, 2.6, 6.8] },
+  "differential-awd": { Scene: DifferentialScene, camera: [4.5, 3.6, 7.5] },
+  "brakes-abs": { Scene: BrakesScene, camera: [2.5, 2.2, 6.8] },
+  "suspension-steering": { Scene: SuspensionScene, camera: [5.0, 2.0, 5.5] },
+  "hybrid-ev": { Scene: HybridEvScene, camera: [3.0, 3.0, 7.5] },
 }
 
 export function hasWebGL(): boolean {

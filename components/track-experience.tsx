@@ -18,6 +18,7 @@ import {
   KeyRound,
   ClipboardCheck,
   CreditCard,
+  Cog,
 } from "lucide-react"
 import { VehicleVisual } from "@/components/vehicle-visual"
 import { TrackInspectionDiagram } from "@/components/track-inspection-diagram"
@@ -348,6 +349,18 @@ export function TrackExperience({ detail, status }: { detail: TrackingDetail; st
             </div>
           </section>
         )}
+
+        {/* ---------- Automotive Lab ---------- */}
+        <section className="rounded-2xl border border-primary/40 bg-primary/10 p-5">
+          <SectionHeader icon={<Cog className="h-4 w-4" />} title={tr.labTitle} />
+          <p className="mt-2 text-pretty text-sm leading-relaxed text-muted-foreground">{tr.labBody}</p>
+          <a
+            href="/automotive-lab"
+            className="mt-3 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+          >
+            {tr.labCta} <ArrowRight className="h-4 w-4 rtl:rotate-180" />
+          </a>
+        </section>
 
         {/* ---------- Contact / help ---------- */}
         <section className="rounded-2xl border border-border bg-card p-5">

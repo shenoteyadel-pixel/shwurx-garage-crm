@@ -13,7 +13,7 @@ import { CustomerHistoryButton } from "@/components/customer-history-button"
 import { RemoveVehicleButton } from "@/components/remove-vehicle-button"
 import { getSettings } from "@/lib/settings"
 import { CustomerAccountTerms } from "@/components/customer-account-terms"
-import { ArrowLeft, Pencil, Plus, Phone, Mail, Building2, Car, FileText, ReceiptText, Wrench } from "lucide-react"
+import { ArrowLeft, Eye, Pencil, Plus, Phone, Mail, Building2, Car, FileText, ReceiptText, Wrench } from "lucide-react"
 
 export const metadata = { title: "Customer · SHWURX Auto Service Center" }
 
@@ -175,6 +175,11 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
                 phone={customer.whatsapp || customer.mobile}
               />
             )}
+            <Link href={`/customers/${id}/portal-preview`}>
+              <Button variant="outline" size="sm">
+                <Eye className="h-4 w-4" /> View as customer
+              </Button>
+            </Link>
             {user.permissions.includes("customers.edit") && (
               <Link href={`/customers/${id}/edit`}>
                 <Button variant="outline" size="sm">

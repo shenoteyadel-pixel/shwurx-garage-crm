@@ -50,12 +50,22 @@ export default async function PortalPage() {
 
   if (!profile?.customer_id) return <InfoLanding />
 
-  const data = await loadPortalDataByCustomer(profile.customer_id)
+  const [data, { data: settings }] = await Promise.all([
+    loadPortalDataByCustomer(profile.customer_id),
+    svc.from("settings").select("company_name, legal_name, trn, address").eq("id", 1).maybeSingle(),
+  ])
   if (!data) return <InfoLanding />
+
+  const company = {
+    name: (settings?.legal_name as string) || (settings?.company_name as string) || "SHWURX Auto Service Center",
+    trn: (settings?.trn as string | null) ?? null,
+    address: (settings?.address as string | null) ?? null,
+  }
 
   return (
     <PortalView
       data={data}
+      company={company}
       headerRight={
         <form action={signOut}>
           <button

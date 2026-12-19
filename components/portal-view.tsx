@@ -1,6 +1,8 @@
 import { Car, Clock, CheckCircle2, AlertCircle, MessageSquare } from "lucide-react"
 import { portalStageProgress, type PortalData } from "@/lib/portal-data"
 import { PortalInvoices, PortalPayments, PortalSummaryCards } from "@/components/portal-finance"
+import { PortalStatement } from "@/components/portal-statement"
+import type { StatementCompany } from "@/components/statement-pdf"
 
 function fmtDate(iso: string | null): string {
   if (!iso) return "—"
@@ -12,10 +14,12 @@ export function PortalView({
   data,
   headerRight,
   banner,
+  company,
 }: {
   data: PortalData
   headerRight?: React.ReactNode
   banner?: React.ReactNode
+  company?: StatementCompany
 }) {
   const { customer, jobs, invoices } = data
 
@@ -88,6 +92,14 @@ export function PortalView({
 
         <PortalInvoices invoices={invoices} />
         <PortalPayments payments={data.payments} />
+        {company && (
+          <PortalStatement
+            invoices={invoices}
+            payments={data.payments}
+            customer={{ full_name: customer.full_name, phone: customer.phone }}
+            company={company}
+          />
+        )}
 
         {invoices.some((inv) => inv.comments.length > 0) && (
           <div className="mt-4 flex flex-col gap-3">

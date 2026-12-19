@@ -85,6 +85,15 @@ export async function saveCatalogItem(input: CatalogInput): Promise<Result> {
     changes,
   })
 
+  const pricingChanged =
+    changes && ["purchase_cost", "extra_cost", "selling_price", "commission_pct", "commission_eligible"].some((k) => k in changes)
+  if (input.id && pricingChanged) {
+    const repriced = await repriceDraftLines(svc, input.id, row)
+    if (repriced > 0) {
+      await logCurrent("addon.sale.reprice", "addon_catalog", input.id, { code: row.code, lines: repriced })
+    }
+  }
+
   if (row.selling_price < row.purchase_cost + row.extra_cost) {
     await notifyOwners({
       title: "Add-on priced below cost",
@@ -95,6 +104,48 @@ export async function saveCatalogItem(input: CatalogInput): Promise<Result> {
   }
   revalidatePath("/settings/addon-catalog")
   return { ok: true }
+}
+
+// Lines already sent to the customer keep the price they approved; only drafts follow the catalog.
+async function repriceDraftLines(
+  svc: ReturnType<typeof createServiceClient>,
+  catalogId: string,
+  item: { selling_price: number; purchase_cost: number; extra_cost: number; commission_pct: number; commission_eligible: boolean },
+): Promise<number> {
+  const { data: drafts } = await svc.from("addon_sales").select("*").eq("catalog_id", catalogId).eq("status", "draft")
+  let count = 0
+  for (const sale of (drafts ?? []) as AddonSaleRow[]) {
+    const commissionPct = sale.rate_override_reason ? Number(sale.commission_pct) : item.commission_pct
+    const line = computeLine({
+      quantity: Number(sale.quantity),
+      unitPrice: item.selling_price,
+      unitCost: item.purchase_cost,
+      unitExtraCost: item.extra_cost,
+      discount: Number(sale.discount),
+      commissionPct,
+      commissionEligible: item.commission_eligible,
+    })
+    const { error } = await svc
+      .from("addon_sales")
+      .update({
+        unit_price: item.selling_price,
+        unit_cost: item.purchase_cost,
+        unit_extra_cost: item.extra_cost,
+        original_amount: line.originalAmount,
+        discount: line.discount,
+        net_amount: line.netAmount,
+        commission_pct: commissionPct,
+        commission_eligible: item.commission_eligible,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", sale.id)
+      .eq("status", "draft")
+    if (!error) {
+      count++
+      revalidatePath(`/jobs/${sale.job_id}`)
+    }
+  }
+  return count
 }
 
 /* ---------------- Job lines ---------------- */

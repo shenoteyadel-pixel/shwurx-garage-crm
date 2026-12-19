@@ -1,6 +1,6 @@
-import { Car, FileText, Clock, CheckCircle2, AlertCircle, CreditCard, MessageSquare } from "lucide-react"
+import { Car, Clock, CheckCircle2, AlertCircle, MessageSquare } from "lucide-react"
 import { portalStageProgress, type PortalData } from "@/lib/portal-data"
-import { formatCurrency } from "@/lib/utils"
+import { PortalInvoices, PortalPayments, PortalSummaryCards } from "@/components/portal-finance"
 
 function fmtDate(iso: string | null): string {
   if (!iso) return "—"
@@ -18,10 +18,6 @@ export function PortalView({
   banner?: React.ReactNode
 }) {
   const { customer, jobs, invoices } = data
-  const outstanding = invoices.reduce(
-    (s, i) => s + Math.max(0, (Number(i.total) || 0) - (Number(i.amount_paid) || 0)),
-    0,
-  )
 
   return (
     <main className="min-h-dvh bg-background">
@@ -40,20 +36,7 @@ export function PortalView({
 
       <div className="mx-auto max-w-3xl px-4 py-6">
         {banner}
-        <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs text-muted-foreground">Active Jobs</p>
-            <p className="mt-1 text-2xl font-bold">{jobs.filter((j) => j.stage !== "delivered").length}</p>
-          </div>
-          <div className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs text-muted-foreground">Total Jobs</p>
-            <p className="mt-1 text-2xl font-bold">{jobs.length}</p>
-          </div>
-          <div className="col-span-2 rounded-xl border border-border bg-card p-4 sm:col-span-1">
-            <p className="text-xs text-muted-foreground">Outstanding Balance</p>
-            <p className="mt-1 text-2xl font-bold text-amber-400">{formatCurrency(outstanding)}</p>
-          </div>
-        </div>
+        <PortalSummaryCards summary={data.summary} activeJobs={jobs.filter((j) => j.stage !== "delivered").length} />
 
         <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
           <Clock className="h-4 w-4 text-primary" /> Service Progress
@@ -103,57 +86,8 @@ export function PortalView({
           </div>
         )}
 
-        <h2 className="mb-3 mt-8 flex items-center gap-2 text-sm font-semibold">
-          <FileText className="h-4 w-4 text-primary" /> Invoices
-        </h2>
-        {invoices.length === 0 ? (
-          <p className="rounded-xl border border-border bg-card p-6 text-center text-sm text-muted-foreground">
-            No invoices issued yet.
-          </p>
-        ) : (
-          <div className="overflow-hidden rounded-xl border border-border bg-card">
-            <table className="w-full text-sm">
-              <thead className="border-b border-border text-left text-xs text-muted-foreground">
-                <tr>
-                  <th className="px-4 py-3 font-medium">Invoice</th>
-                  <th className="px-4 py-3 font-medium">Date</th>
-                  <th className="px-4 py-3 text-right font-medium">Total</th>
-                  <th className="px-4 py-3 text-right font-medium">Balance</th>
-                  <th className="px-4 py-3 text-right font-medium">Pay</th>
-                </tr>
-              </thead>
-              <tbody>
-                {invoices.map((inv) => {
-                  const bal = Math.max(0, (Number(inv.total) || 0) - (Number(inv.amount_paid) || 0))
-                  return (
-                    <tr key={inv.id} className="border-b border-border last:border-0">
-                      <td className="px-4 py-3 font-medium">{inv.invoice_number ?? inv.id.slice(0, 8)}</td>
-                      <td className="px-4 py-3 text-muted-foreground">{fmtDate(inv.created_at)}</td>
-                      <td className="px-4 py-3 text-right">{formatCurrency(inv.total)}</td>
-                      <td className={`px-4 py-3 text-right font-medium ${bal > 0 ? "text-amber-400" : "text-emerald-400"}`}>
-                        {bal > 0 ? formatCurrency(bal) : "Paid"}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        {inv.pay_link_url ? (
-                          <a
-                            href={inv.pay_link_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground transition hover:opacity-90"
-                          >
-                            <CreditCard className="h-3.5 w-3.5" /> {inv.pay_link_label || "Pay Now"}
-                          </a>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">—</span>
-                        )}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <PortalInvoices invoices={invoices} />
+        <PortalPayments payments={data.payments} />
 
         {invoices.some((inv) => inv.comments.length > 0) && (
           <div className="mt-4 flex flex-col gap-3">

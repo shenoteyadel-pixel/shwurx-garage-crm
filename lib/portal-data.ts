@@ -14,22 +14,58 @@ export interface PortalJob {
   updated_at: string | null
 }
 
+export type PortalInvoiceState = "paid" | "partial" | "unpaid" | "overdue"
+
 export interface PortalInvoice {
   id: string
   invoice_number: string | null
   status: string | null
+  state: PortalInvoiceState
   total: number | null
   amount_paid: number | null
+  balance: number
+  issue_date: string | null
+  due_date: string | null
+  vehicle_label: string | null
   created_at: string
   pay_link_url: string | null
   pay_link_label: string | null
   comments: { id: string; body: string; author_name: string | null; created_at: string }[]
 }
 
+export interface PortalPayment {
+  id: string
+  invoice_id: string
+  invoice_number: string | null
+  amount: number
+  method: string
+  is_deposit: boolean
+  paid_at: string
+}
+
+export interface PortalSummary {
+  total_invoiced: number
+  total_paid: number
+  outstanding: number
+  overdue_amount: number
+  overdue_count: number
+  unpaid_count: number
+  last_payment: { amount: number; paid_at: string } | null
+}
+
 export interface PortalData {
   customer: { id: string; full_name: string; phone: string | null }
   jobs: PortalJob[]
   invoices: PortalInvoice[]
+  payments: PortalPayment[]
+  summary: PortalSummary
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100
+
+/** Today's calendar date in the garage's timezone, as YYYY-MM-DD. */
+function todayInDubai(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dubai" }).format(new Date())
 }
 
 /** Lifecycle of a tracking link, driven by the customer's job state. */
@@ -113,7 +149,7 @@ export async function resolvePortalToken(token: string): Promise<PortalData | nu
 export async function loadPortalDataByCustomer(customerId: string): Promise<PortalData | null> {
   const svc = createServiceClient()
 
-  const [{ data: customer }, { data: jobs }, { data: invoices }] = await Promise.all([
+  const [{ data: customer }, { data: jobs }] = await Promise.all([
     svc.from("customers").select("id, full_name, mobile").eq("id", customerId).maybeSingle(),
     svc
       .from("jobs")
@@ -122,17 +158,23 @@ export async function loadPortalDataByCustomer(customerId: string): Promise<Port
       )
       .eq("customer_id", customerId)
       .order("created_at", { ascending: false }),
-    svc
-      .from("invoices")
-      .select(
-        "id, invoice_number, status, total, amount_paid, created_at, job_id, payment_link_url, payment_link_label, payment_link_enabled",
-      )
-      .order("created_at", { ascending: false }),
   ])
 
   if (!customer) return null
 
-  const jobIds = new Set((jobs ?? []).map((j) => j.id))
+  const jobIdList = (jobs ?? []).map((j) => j.id as string)
+  const { data: invoices } = jobIdList.length
+    ? await svc
+        .from("invoices")
+        .select(
+          "id, invoice_number, status, total, amount_paid, issue_date, due_date, created_at, job_id, payment_link_url, payment_link_label, payment_link_enabled",
+        )
+        .in("job_id", jobIdList)
+        .neq("status", "cancelled")
+        .order("created_at", { ascending: false })
+    : { data: [] as any[] }
+
+  const jobIds = new Set(jobIdList)
 
   const portalJobs: PortalJob[] = (jobs ?? []).map((j) => {
     const stage = (STAGE_ORDER.includes(j.stage as Stage) ? j.stage : "check_in") as Stage
@@ -151,31 +193,81 @@ export async function loadPortalDataByCustomer(customerId: string): Promise<Port
   })
 
   const ownInvoices = (invoices ?? []).filter((inv) => inv.job_id && jobIds.has(inv.job_id))
-  const allComments = await loadInvoiceComments(ownInvoices.map((inv) => inv.id))
+  const ownInvoiceIds = ownInvoices.map((inv) => inv.id as string)
+  const [allComments, { data: paymentRows }] = await Promise.all([
+    loadInvoiceComments(ownInvoiceIds),
+    ownInvoiceIds.length
+      ? svc
+          .from("payments")
+          .select("id, invoice_id, amount, method, is_deposit, paid_at, created_at")
+          .eq("direction", "in")
+          .in("invoice_id", ownInvoiceIds)
+      : Promise.resolve({ data: [] as any[] }),
+  ])
 
-  const portalInvoices: PortalInvoice[] = ownInvoices
-    .map((inv) => {
-      const bal = inv.status === "cancelled" ? 0 : Math.max(0, (Number(inv.total) || 0) - (Number(inv.amount_paid) || 0))
-      const linkLive = !!(inv as any).payment_link_enabled && !!(inv as any).payment_link_url && bal > 0.01
-      return {
-        id: inv.id,
-        invoice_number: inv.invoice_number,
-        status: inv.status,
-        total: inv.total,
-        amount_paid: inv.amount_paid,
-        created_at: inv.created_at,
-        pay_link_url: linkLive ? ((inv as any).payment_link_url as string) : null,
-        pay_link_label: linkLive ? (((inv as any).payment_link_label as string) ?? null) : null,
-        comments: allComments
-          .filter((c) => c.invoice_id === inv.id)
-          .map((c) => ({ id: c.id, body: c.body, author_name: c.author_name, created_at: c.created_at })),
-      }
-    })
+  const vehicleByJob = new Map(portalJobs.map((j) => [j.id, j.plate ? `${j.vehicle_label} · ${j.plate}` : j.vehicle_label]))
+  const today = todayInDubai()
+
+  const portalInvoices: PortalInvoice[] = ownInvoices.map((inv) => {
+    const total = Number(inv.total) || 0
+    const paid = Number(inv.amount_paid) || 0
+    const balance = round2(Math.max(0, total - paid))
+    const due = (inv.due_date as string | null) ?? null
+    const state: PortalInvoiceState =
+      balance <= 0.01 ? "paid" : due && due < today ? "overdue" : paid > 0.01 ? "partial" : "unpaid"
+    const linkLive = !!inv.payment_link_enabled && !!inv.payment_link_url && balance > 0.01
+    return {
+      id: inv.id,
+      invoice_number: inv.invoice_number,
+      status: inv.status,
+      state,
+      total: inv.total,
+      amount_paid: inv.amount_paid,
+      balance,
+      issue_date: (inv.issue_date as string | null) ?? null,
+      due_date: due,
+      vehicle_label: vehicleByJob.get(inv.job_id as string) ?? null,
+      created_at: inv.created_at,
+      pay_link_url: linkLive ? (inv.payment_link_url as string) : null,
+      pay_link_label: linkLive ? ((inv.payment_link_label as string) ?? null) : null,
+      comments: allComments
+        .filter((c) => c.invoice_id === inv.id)
+        .map((c) => ({ id: c.id, body: c.body, author_name: c.author_name, created_at: c.created_at })),
+    }
+  })
+
+  const numberById = new Map(portalInvoices.map((i) => [i.id, i.invoice_number]))
+  const payments: PortalPayment[] = (paymentRows ?? [])
+    .map((p) => ({
+      id: p.id as string,
+      invoice_id: p.invoice_id as string,
+      invoice_number: numberById.get(p.invoice_id as string) ?? null,
+      amount: round2(Number(p.amount) || 0),
+      method: (p.method as string) || "other",
+      is_deposit: !!p.is_deposit,
+      paid_at: ((p.paid_at as string | null) ?? (p.created_at as string)) || "",
+    }))
+    .filter((p) => p.amount > 0)
+    .sort((a, b) => b.paid_at.localeCompare(a.paid_at))
+
+  const sum = (xs: number[]) => round2(xs.reduce((s, n) => s + n, 0))
+  const overdue = portalInvoices.filter((i) => i.state === "overdue")
+  const summary: PortalSummary = {
+    total_invoiced: sum(portalInvoices.map((i) => Number(i.total) || 0)),
+    total_paid: sum(portalInvoices.map((i) => Number(i.amount_paid) || 0)),
+    outstanding: sum(portalInvoices.map((i) => i.balance)),
+    overdue_amount: sum(overdue.map((i) => i.balance)),
+    overdue_count: overdue.length,
+    unpaid_count: portalInvoices.filter((i) => i.balance > 0.01).length,
+    last_payment: payments[0] ? { amount: payments[0].amount, paid_at: payments[0].paid_at } : null,
+  }
 
   return {
     customer: { id: customer.id, full_name: customer.full_name, phone: customer.mobile },
     jobs: portalJobs,
     invoices: portalInvoices,
+    payments,
+    summary,
   }
 }
 

@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useState } from "react"
-import { Search, Menu, X, ArrowRight } from "lucide-react"
+import { Search, Menu, X, ArrowRight, UserRound } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { track } from "@/lib/site-track"
 import { stripLocale } from "@/lib/website/paths"
@@ -23,9 +23,13 @@ export function SiteHeader({
   trackHref,
   trackLabel,
   menuLabel,
+  loginHref,
+  loginLabel,
   logo = null,
 }: {
   logo?: { url: string; alt: string } | null
+  loginHref: string
+  loginLabel: string
   nav: HeaderLink[]
   homeHref: string
   enquireHref: string
@@ -84,6 +88,14 @@ export function SiteHeader({
             <Search className="h-[18px] w-[18px]" />
           </Link>
           <Link
+            href={loginHref}
+            onClick={() => track("cta_click", { label: "customer_login_header" })}
+            className="hidden h-10 items-center gap-1.5 rounded-md border border-border px-3 text-sm font-medium text-foreground transition hover:bg-accent sm:inline-flex"
+          >
+            <UserRound className="h-4 w-4" aria-hidden="true" />
+            {loginLabel}
+          </Link>
+          <Link
             href={enquireHref}
             onClick={() => track("cta_click", { label: "enquire_header" })}
             className="hidden h-10 items-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:opacity-90 sm:inline-flex"
@@ -125,6 +137,17 @@ export function SiteHeader({
               className="mt-2 inline-flex h-11 items-center justify-center gap-1.5 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground"
             >
               {enquireLabel} <ArrowRight className="h-4 w-4 rtl:rotate-180" />
+            </Link>
+            <Link
+              href={loginHref}
+              onClick={() => {
+                setOpen(false)
+                track("cta_click", { label: "customer_login_mobile" })
+              }}
+              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-md border border-border px-4 text-sm font-medium text-foreground hover:bg-accent"
+            >
+              <UserRound className="h-4 w-4" aria-hidden="true" />
+              {loginLabel}
             </Link>
             <div className="mt-4 border-t border-border pt-4">
               <SiteControlsStacked />

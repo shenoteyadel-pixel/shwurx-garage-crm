@@ -73,6 +73,8 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         trackHref="/track"
         trackLabel={ar ? "تتبع سيارتك" : "Track your car"}
         menuLabel={ar ? "القائمة" : "Menu"}
+        loginHref="/portal/login"
+        loginLabel={ar ? "دخول العملاء" : "Customer login"}
       />
       <main id="main" className="flex-1">
         {children}

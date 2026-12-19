@@ -12,8 +12,8 @@ const TRADE_LICENSE = "1033544"
 const TRN = "10044045860003"
 
 const T = {
-  en: { quick: "Explore", services: "Services", contact: "Contact", rights: "All rights reserved.", staff: "Staff login", privacy: "Privacy Policy", tl: "Trade License", trn: "TRN" },
-  ar: { quick: "استكشف", services: "الخدمات", contact: "تواصل معنا", rights: "جميع الحقوق محفوظة.", staff: "دخول الموظفين", privacy: "سياسة الخصوصية", tl: "الرخصة التجارية", trn: "الرقم الضريبي" },
+  en: { quick: "Explore", services: "Services", contact: "Contact", rights: "All rights reserved.", staff: "Staff login", customer: "Customer login", privacy: "Privacy Policy", tl: "Trade License", trn: "TRN" },
+  ar: { quick: "استكشف", services: "الخدمات", contact: "تواصل معنا", rights: "جميع الحقوق محفوظة.", staff: "دخول الموظفين", customer: "دخول العملاء", privacy: "سياسة الخصوصية", tl: "الرخصة التجارية", trn: "الرقم الضريبي" },
 }
 
 export function SiteFooter({
@@ -129,6 +129,9 @@ export function SiteFooter({
               {t.privacy}
             </Link>
             {showPrivacyChoices && <PrivacyChoicesButton lang={lang} />}
+            <Link href="/portal/login" className="text-muted-foreground/70 transition hover:text-foreground">
+              {t.customer}
+            </Link>
             <Link href="/crm" className="text-muted-foreground/70 transition hover:text-foreground">
               {t.staff}
             </Link>

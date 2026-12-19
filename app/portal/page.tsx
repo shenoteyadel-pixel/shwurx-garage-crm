@@ -2,6 +2,13 @@ import { Car, LogOut } from "lucide-react"
 import { createClient, createServiceClient } from "@/lib/supabase/server"
 import { loadPortalDataByCustomer } from "@/lib/portal-data"
 import { PortalView } from "@/components/portal-view"
+import { PortalPayPanel } from "@/components/portal-pay"
+import {
+  applyPortalCheckoutSession,
+  loadPortalPayOptions,
+  loadPortalProofs,
+  retrieveCheckoutSession,
+} from "@/lib/portal-payments"
 import { signOut } from "@/lib/actions"
 
 export const metadata = { title: "Customer Portal · SHWURX Auto Service Center" }
@@ -31,7 +38,8 @@ function InfoLanding() {
   )
 }
 
-export default async function PortalPage() {
+export default async function PortalPage({ searchParams }: { searchParams: Promise<{ session_id?: string }> }) {
+  const { session_id: sessionId } = await searchParams
   const supabase = await createClient()
   const {
     data: { user },
@@ -50,11 +58,37 @@ export default async function PortalPage() {
 
   if (!profile?.customer_id) return <InfoLanding />
 
-  const [data, { data: settings }] = await Promise.all([
+  let payResult: "applied" | "already" | "pending" | "invalid" | null = null
+  if (sessionId) {
+    const session = await retrieveCheckoutSession(sessionId)
+    payResult = session ? await applyPortalCheckoutSession(session, profile.customer_id as string).catch(() => "pending" as const) : "invalid"
+  }
+
+  const [data, { data: settings }, payOptions] = await Promise.all([
     loadPortalDataByCustomer(profile.customer_id),
     svc.from("settings").select("company_name, legal_name, trn, address").eq("id", 1).maybeSingle(),
+    loadPortalPayOptions(),
   ])
   if (!data) return <InfoLanding />
+  const proofs = await loadPortalProofs(
+    profile.customer_id as string,
+    new Map(data.invoices.map((i) => [i.id, i.invoice_number])),
+  )
+
+  const banner =
+    payResult === "applied" || payResult === "already" ? (
+      <p role="status" className="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">
+        Thank you. Your card payment was received and your invoices are updated.
+      </p>
+    ) : payResult === "pending" ? (
+      <p role="status" className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-300">
+        Your payment is still processing. Refresh this page in a minute.
+      </p>
+    ) : payResult === "invalid" ? (
+      <p role="alert" className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
+        We couldn&apos;t confirm that payment. If you were charged, please contact us.
+      </p>
+    ) : null
 
   const company = {
     name: (settings?.legal_name as string) || (settings?.company_name as string) || "SHWURX Auto Service Center",
@@ -66,6 +100,8 @@ export default async function PortalPage() {
     <PortalView
       data={data}
       company={company}
+      banner={banner}
+      payPanel={<PortalPayPanel invoices={data.invoices} options={payOptions} proofs={proofs} />}
       headerRight={
         <form action={signOut}>
           <button

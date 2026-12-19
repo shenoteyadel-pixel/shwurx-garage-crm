@@ -55,6 +55,31 @@ function shell(title: string, bodyHtml: string, cta: { label: string; url: strin
   </td></tr></table></body></html>`
 }
 
+function esc(v: string | null | undefined): string {
+  return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!)
+}
+
+export function portalTeamInviteEmail(opts: { name: string; companyName: string; roleLabel: string; invitedBy: string; url: string }) {
+  return shell(
+    "You've been added to a company account",
+    `<p>Hi ${esc(opts.name) || "there"},</p>
+     <p>${esc(opts.invitedBy)} added you to the <strong>${esc(opts.companyName)}</strong> account on the ${BRAND} customer portal as <strong>${esc(opts.roleLabel)}</strong>.</p>
+     <p>Click below to open the portal. You can also sign in any time with a one-time code sent to this email.</p>`,
+    { label: "Open the portal", url: opts.url },
+  )
+}
+
+export function portalLoginCodeEmail(opts: { code: string; url: string }) {
+  return shell(
+    "Your sign-in code",
+    `<p>Use this code to sign in to the ${BRAND} customer portal:</p>
+     <p style="margin:16px 0;font-size:30px;font-weight:700;letter-spacing:8px;color:#ffffff">${esc(opts.code)}</p>
+     <p>The code works once and expires in 10 minutes. Never share it with anyone, including our staff.</p>`,
+    { label: "Go to sign in", url: opts.url },
+    "If you didn't try to sign in, you can ignore this email.",
+  )
+}
+
 export function staffInviteEmail(opts: { fullName: string; roleLabel: string; url: string }) {
   return shell(
     "Set up your workshop account",
@@ -178,10 +203,6 @@ export function customerWelcomeEmail(opts: { name: string; url: string }) {
      <p>Click below to set your password and access your portal.</p>`,
     { label: "Activate my account", url: opts.url },
   )
-}
-
-function esc(v: string | null | undefined): string {
-  return String(v ?? "").replace(/[<>&]/g, (c) => (c === "<" ? "&lt;" : c === ">" ? "&gt;" : "&amp;"))
 }
 
 /**

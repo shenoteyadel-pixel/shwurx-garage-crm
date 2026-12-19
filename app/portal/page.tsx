@@ -1,4 +1,5 @@
-import { Car, LogOut } from "lucide-react"
+import Link from "next/link"
+import { Car, LogOut, Users } from "lucide-react"
 import { createClient, createServiceClient } from "@/lib/supabase/server"
 import { loadPortalDataByCustomer } from "@/lib/portal-data"
 import { PortalView } from "@/components/portal-view"
@@ -7,7 +8,9 @@ import {
   applyPortalCheckoutSession,
   loadPortalPayOptions,
   loadPortalProofs,
+  portalCanPay,
   retrieveCheckoutSession,
+  type PortalRole,
 } from "@/lib/portal-payments"
 import { signOut } from "@/lib/actions"
 
@@ -52,11 +55,14 @@ export default async function PortalPage({ searchParams }: { searchParams: Promi
   const svc = createServiceClient()
   const { data: profile } = await svc
     .from("profiles")
-    .select("customer_id, role")
+    .select("customer_id, role, portal_role, is_active")
     .eq("id", user.id)
     .maybeSingle()
 
-  if (!profile?.customer_id) return <InfoLanding />
+  if (!profile?.customer_id || profile.is_active === false) return <InfoLanding />
+  const portalRole: PortalRole = (["owner", "finance", "viewer"] as const).includes(profile.portal_role)
+    ? (profile.portal_role as PortalRole)
+    : "owner"
 
   let payResult: "applied" | "already" | "pending" | "invalid" | null = null
   if (sessionId) {
@@ -101,8 +107,20 @@ export default async function PortalPage({ searchParams }: { searchParams: Promi
       data={data}
       company={company}
       banner={banner}
-      payPanel={<PortalPayPanel invoices={data.invoices} options={payOptions} proofs={proofs} />}
+      role={portalRole}
+      payPanel={
+        portalCanPay(portalRole) ? (
+          <PortalPayPanel invoices={data.invoices} options={payOptions} proofs={proofs} />
+        ) : null
+      }
       headerRight={
+        <div className="flex items-center gap-2">
+        <Link
+          href="/portal/team"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+        >
+          <Users className="h-3.5 w-3.5" /> Team
+        </Link>
         <form action={signOut}>
           <button
             type="submit"
@@ -111,6 +129,7 @@ export default async function PortalPage({ searchParams }: { searchParams: Promi
             <LogOut className="h-3.5 w-3.5" /> Sign out
           </button>
         </form>
+        </div>
       }
     />
   )

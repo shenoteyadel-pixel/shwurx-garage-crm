@@ -9,7 +9,7 @@ import { ensurePaymentMethodDomainsOnce } from "@/lib/stripe-domains"
 import { appBaseUrl } from "@/lib/account-links"
 import { notifyActivity } from "@/lib/activity"
 import { requirePermission } from "@/lib/rbac/context"
-import { getPortalCustomerId, loadPortalPayOptions, validateAllocations } from "@/lib/portal-payments"
+import { getPortalCustomerId, loadPortalPayOptions, portalCanPay, validateAllocations } from "@/lib/portal-payments"
 
 const MAX_PROOF_BYTES = 10 * 1024 * 1024
 const MAX_PENDING_PROOFS = 10
@@ -24,6 +24,7 @@ const PROOF_TYPES: Record<string, string> = {
 export async function createPortalCheckout(input: unknown): Promise<{ clientSecret: string | null; error?: string }> {
   const who = await getPortalCustomerId()
   if (!who) return { clientSecret: null, error: "Please sign in again." }
+  if (!portalCanPay(who.role)) return { clientSecret: null, error: "Your account can view invoices but not pay them." }
 
   const options = await loadPortalPayOptions()
   if (!options.cardEnabled) return { clientSecret: null, error: "Card payment is not available right now." }
@@ -71,6 +72,7 @@ export async function createPortalCheckout(input: unknown): Promise<{ clientSecr
 export async function submitPaymentProof(formData: FormData): Promise<{ ok: boolean; error?: string }> {
   const who = await getPortalCustomerId()
   if (!who) return { ok: false, error: "Please sign in again." }
+  if (!portalCanPay(who.role)) return { ok: false, error: "Your account can view invoices but not pay them." }
 
   let parsed: unknown
   try {

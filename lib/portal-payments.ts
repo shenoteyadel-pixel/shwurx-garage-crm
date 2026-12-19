@@ -34,8 +34,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const MAX_ALLOCATIONS = 50
 const round2 = (n: number) => Math.round(n * 100) / 100
 
+export type PortalRole = "owner" | "finance" | "viewer"
+
 /** The customer linked to the signed-in portal account, or null. */
-export async function getPortalCustomerId(): Promise<{ userId: string; customerId: string } | null> {
+export async function getPortalCustomerId(): Promise<{ userId: string; customerId: string; role: PortalRole } | null> {
   const supabase = await createClient()
   const {
     data: { user },
@@ -43,12 +45,15 @@ export async function getPortalCustomerId(): Promise<{ userId: string; customerI
   if (!user) return null
   const { data: profile } = await createServiceClient()
     .from("profiles")
-    .select("customer_id")
+    .select("customer_id, portal_role, is_active")
     .eq("id", user.id)
     .maybeSingle()
-  if (!profile?.customer_id) return null
-  return { userId: user.id, customerId: profile.customer_id as string }
+  if (!profile?.customer_id || profile.is_active === false) return null
+  const role = (["owner", "finance", "viewer"].includes(profile.portal_role) ? profile.portal_role : "owner") as PortalRole
+  return { userId: user.id, customerId: profile.customer_id as string, role }
 }
+
+export const portalCanPay = (role: PortalRole) => role === "owner" || role === "finance"
 
 /**
  * Check requested invoice amounts against the customer's own open invoices.
@@ -78,6 +83,9 @@ export async function validateAllocations(
     if (!Number.isFinite(amount) || amount < 1) return { ok: false, error: "Each amount must be at least AED 1.00." }
     if (amount > inv.balance + 0.001) {
       return { ok: false, error: `Amount for ${inv.invoice_number ?? "an invoice"} is more than its balance.` }
+    }
+    if (data.account.po_required && !inv.po_number) {
+      return { ok: false, error: `Add your PO number to ${inv.invoice_number ?? "the invoice"} before paying.` }
     }
     allocations.push({ invoice_id: id, amount })
     labels.push(inv.invoice_number ?? id.slice(0, 8))

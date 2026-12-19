@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
+import { requestPortalLoginCode, verifyPortalLoginCode } from "@/lib/actions-portal-account"
 import { Button, Input, Label } from "@/components/ui"
 import { Car, ArrowLeft } from "lucide-react"
 
@@ -17,6 +18,41 @@ export default function PortalLoginPage() {
   const [notice, setNotice] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [sending, setSending] = useState(false)
+  const [mode, setMode] = useState<"code" | "password">("code")
+  const [codeSent, setCodeSent] = useState(false)
+  const [code, setCode] = useState("")
+
+  function switchMode(m: "code" | "password") {
+    setMode(m)
+    setError(null)
+    setNotice(null)
+  }
+
+  async function handleSendCode(e: React.FormEvent) {
+    e.preventDefault()
+    setLoading(true)
+    setError(null)
+    setNotice(null)
+    const res = await requestPortalLoginCode(email)
+    setLoading(false)
+    if (!res.ok) return setError(res.message)
+    setCodeSent(true)
+    setNotice(res.message)
+  }
+
+  async function handleVerifyCode(e: React.FormEvent) {
+    e.preventDefault()
+    setLoading(true)
+    setError(null)
+    const res = await verifyPortalLoginCode(email, code)
+    if (!res.ok) {
+      setLoading(false)
+      setError(res.error)
+      return
+    }
+    router.push("/portal")
+    router.refresh()
+  }
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault()
@@ -66,6 +102,80 @@ export default function PortalLoginPage() {
           <p className="mt-1 text-sm text-muted-foreground">Sign in to view your repairs, quotations and invoices.</p>
         </div>
 
+        <div role="tablist" aria-label="Sign-in method" className="mb-3 grid grid-cols-2 gap-1 rounded-xl border border-border bg-card p-1">
+          {(["code", "password"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              role="tab"
+              aria-selected={mode === m}
+              onClick={() => switchMode(m)}
+              className={`rounded-lg py-2 text-sm font-medium ${mode === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+            >
+              {m === "code" ? "Email code" : "Password"}
+            </button>
+          ))}
+        </div>
+
+        {mode === "code" ? (
+          <form onSubmit={codeSent ? handleVerifyCode : handleSendCode} className="rounded-2xl border border-border bg-card p-6">
+            <div className="mb-4">
+              <Label htmlFor="code-email">Email address</Label>
+              <Input
+                id="code-email"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                readOnly={codeSent}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+              />
+            </div>
+            {codeSent && (
+              <div className="mb-4">
+                <Label htmlFor="code">6-digit code</Label>
+                <Input
+                  id="code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="\d{6}"
+                  maxLength={6}
+                  required
+                  autoFocus
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+                  placeholder="123456"
+                  className="tracking-[0.4em]"
+                />
+              </div>
+            )}
+
+            {error && <p role="alert" className="mb-4 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-400">{error}</p>}
+            {notice && <p role="status" className="mb-4 rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary">{notice}</p>}
+
+            <Button type="submit" size="lg" className="w-full" disabled={loading || (codeSent && code.length !== 6)}>
+              {codeSent ? (loading ? "Checking…" : "Sign in") : loading ? "Sending…" : "Email me a code"}
+            </Button>
+            {codeSent && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCodeSent(false)
+                  setCode("")
+                  setNotice(null)
+                  setError(null)
+                }}
+                className="mt-3 w-full text-center text-xs font-medium text-primary hover:underline"
+              >
+                Use a different email or send a new code
+              </button>
+            )}
+            <p className="mt-4 text-center text-xs leading-relaxed text-muted-foreground">
+              No password needed. We&apos;ll email you a code that works for 10 minutes.
+            </p>
+          </form>
+        ) : (
         <form onSubmit={handleLogin} className="rounded-2xl border border-border bg-card p-6">
           <div className="mb-4">
             <Label htmlFor="email">Email address</Label>
@@ -112,6 +222,7 @@ export default function PortalLoginPage() {
             Just want to check your vehicle status? Use the secure tracking link we sent you — no login needed.
           </p>
         </form>
+        )}
 
         <div className="mt-6 text-center">
           <a

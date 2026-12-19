@@ -617,6 +617,22 @@ export async function createInvoice(payload: {
   const prepared = await prepareContractClaims(supabase, lines, payload.jobId, null)
   if ("error" in prepared) return { error: prepared.error }
 
+  let dueDate = payload.dueDate || null
+  if (!dueDate && payload.jobId) {
+    const { data: jobCustomer } = await supabase.from("jobs").select("customer_id").eq("id", payload.jobId).maybeSingle()
+    if (jobCustomer?.customer_id) {
+      const { data: terms } = await createServiceClient()
+        .from("customers")
+        .select("payment_terms_days")
+        .eq("id", jobCustomer.customer_id)
+        .maybeSingle()
+      const days = Number(terms?.payment_terms_days ?? 0)
+      if (Number.isInteger(days) && days > 0 && days <= 365) {
+        dueDate = new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+      }
+    }
+  }
+
   const { data: invNum } = await supabase.rpc("next_doc_number", { p_type: "invoice", p_prefix: "INV" })
 
   const { data: inv, error } = await supabase
@@ -630,7 +646,7 @@ export async function createInvoice(payload: {
       vehicle_desc: payload.vehicleDesc || null,
       plate: payload.plate || null,
       status: "unpaid",
-      due_date: payload.dueDate,
+      due_date: dueDate,
       parts_total: t.partsTotal,
       labour_total: t.labourTotal,
       discount,

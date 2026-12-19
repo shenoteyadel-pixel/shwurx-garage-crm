@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import { CreditCard, FileText, Receipt, Search } from "lucide-react"
 import type { PortalInvoice, PortalInvoiceState, PortalPayment, PortalSummary } from "@/lib/portal-data"
 import { formatCurrency } from "@/lib/utils"
+import { PortalPoField } from "@/components/portal-po-field"
 
 function fmtDate(iso: string | null): string {
   if (!iso) return "—"
@@ -68,7 +69,15 @@ export function PortalSummaryCards({ summary, activeJobs }: { summary: PortalSum
   )
 }
 
-export function PortalInvoices({ invoices }: { invoices: PortalInvoice[] }) {
+export function PortalInvoices({
+  invoices,
+  canEditPo = false,
+  poRequired = false,
+}: {
+  invoices: PortalInvoice[]
+  canEditPo?: boolean
+  poRequired?: boolean
+}) {
   const [filter, setFilter] = useState<Filter>("all")
   const [query, setQuery] = useState("")
 
@@ -156,6 +165,12 @@ export function PortalInvoices({ invoices }: { invoices: PortalInvoice[] }) {
                         Issued {fmtDate(inv.issue_date ?? inv.created_at)}
                         {inv.due_date && inv.balance > 0.01 ? ` · Due ${fmtDate(inv.due_date)}` : ""}
                       </p>
+                      <PortalPoField
+                        invoiceId={inv.id}
+                        value={inv.po_number}
+                        editable={canEditPo && inv.balance > 0.01}
+                        required={poRequired && inv.balance > 0.01}
+                      />
                     </div>
                     <div className="flex items-center justify-between gap-4 sm:justify-end">
                       <div className="flex flex-col text-right">

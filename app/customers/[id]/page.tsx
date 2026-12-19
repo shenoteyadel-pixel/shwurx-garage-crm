@@ -12,6 +12,7 @@ import { PortalLinkButton } from "@/components/portal-link-button"
 import { CustomerHistoryButton } from "@/components/customer-history-button"
 import { RemoveVehicleButton } from "@/components/remove-vehicle-button"
 import { getSettings } from "@/lib/settings"
+import { CustomerAccountTerms } from "@/components/customer-account-terms"
 import { ArrowLeft, Pencil, Plus, Phone, Mail, Building2, Car, FileText, ReceiptText, Wrench } from "lucide-react"
 
 export const metadata = { title: "Customer · SHWURX Auto Service Center" }
@@ -38,6 +39,11 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
     .limit(1)
     .maybeSingle()
   const hasPortalAccount = !!portalProfile
+  const [{ count: portalUserCount }, { count: branchCount }] = await Promise.all([
+    svc.from("profiles").select("id", { count: "exact", head: true }).eq("customer_id", id).eq("role", "customer"),
+    svc.from("customer_branches").select("id", { count: "exact", head: true }).eq("customer_id", id),
+  ]).then((r) => r.map((x) => ({ count: x.count ?? 0 })))
+  const canEditTerms = !!user?.permissions?.includes("customers.edit")
 
   const [{ data: vehicles }, { data: jobs }] = await Promise.all([
     supabase
@@ -203,6 +209,29 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
             </div>
           </Card>
         </div>
+
+        {/* Company account terms */}
+        <section className="mb-8" aria-labelledby="account-terms-heading">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2
+              id="account-terms-heading"
+              className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground"
+            >
+              <Building2 className="h-4 w-4" /> Account terms
+            </h2>
+            <span className="text-xs text-muted-foreground">
+              {portalUserCount} portal user{portalUserCount === 1 ? "" : "s"} · {branchCount} branch
+              {branchCount === 1 ? "" : "es"}
+            </span>
+          </div>
+          <CustomerAccountTerms
+            customerId={id}
+            creditLimit={customer.credit_limit == null ? null : Number(customer.credit_limit)}
+            paymentTermsDays={Number(customer.payment_terms_days ?? 0)}
+            poRequired={!!customer.po_required}
+            canEdit={canEditTerms}
+          />
+        </section>
 
         {/* Vehicles */}
         <section className="mb-8">

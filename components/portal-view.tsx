@@ -3,6 +3,8 @@ import { portalStageProgress, type PortalData } from "@/lib/portal-data"
 import { PortalInvoices, PortalPayments, PortalSummaryCards } from "@/components/portal-finance"
 import { PortalStatement } from "@/components/portal-statement"
 import type { StatementCompany } from "@/components/statement-pdf"
+import { PortalAccountCard } from "@/components/portal-account-card"
+import type { PortalRole } from "@/lib/portal-payments"
 
 function fmtDate(iso: string | null): string {
   if (!iso) return "—"
@@ -16,12 +18,14 @@ export function PortalView({
   banner,
   company,
   payPanel,
+  role,
 }: {
   data: PortalData
   headerRight?: React.ReactNode
   banner?: React.ReactNode
   company?: StatementCompany
   payPanel?: React.ReactNode
+  role?: PortalRole
 }) {
   const { customer, jobs, invoices } = data
 
@@ -42,6 +46,7 @@ export function PortalView({
 
       <div className="mx-auto max-w-3xl px-4 py-6">
         {banner}
+        <PortalAccountCard account={data.account} role={role} />
         <PortalSummaryCards summary={data.summary} activeJobs={jobs.filter((j) => j.stage !== "delivered").length} />
 
         <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
@@ -92,7 +97,11 @@ export function PortalView({
           </div>
         )}
 
-        <PortalInvoices invoices={invoices} />
+        <PortalInvoices
+          invoices={invoices}
+          canEditPo={role === "owner" || role === "finance"}
+          poRequired={data.account.po_required}
+        />
         {payPanel}
         <PortalPayments payments={data.payments} />
         {company && (

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import type Stripe from "stripe"
 import { stripe } from "@/lib/stripe"
 import { createServiceClient } from "@/lib/supabase/server"
+import { applyPortalCheckoutSession } from "@/lib/portal-payments"
 
 /**
  * Stripe webhook that marks an invoice paid even if the customer closes the tab
@@ -22,6 +23,18 @@ export async function POST(req: Request) {
     event = stripe.webhooks.constructEvent(body, sig, secret)
   } catch (err) {
     return NextResponse.json({ error: `invalid signature: ${(err as Error).message}` }, { status: 400 })
+  }
+
+  if (
+    (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") &&
+    (event.data.object as Stripe.Checkout.Session).metadata?.portal_checkout_id
+  ) {
+    try {
+      await applyPortalCheckoutSession(event.data.object as Stripe.Checkout.Session, null)
+    } catch {
+      return NextResponse.json({ error: "failed to record payment" }, { status: 500 })
+    }
+    return NextResponse.json({ received: true })
   }
 
   if (event.type === "checkout.session.completed") {

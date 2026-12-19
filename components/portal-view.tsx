@@ -15,11 +15,13 @@ export function PortalView({
   headerRight,
   banner,
   company,
+  payPanel,
 }: {
   data: PortalData
   headerRight?: React.ReactNode
   banner?: React.ReactNode
   company?: StatementCompany
+  payPanel?: React.ReactNode
 }) {
   const { customer, jobs, invoices } = data
 
@@ -91,6 +93,7 @@ export function PortalView({
         )}
 
         <PortalInvoices invoices={invoices} />
+        {payPanel}
         <PortalPayments payments={data.payments} />
         {company && (
           <PortalStatement

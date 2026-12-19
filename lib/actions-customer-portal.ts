@@ -88,6 +88,8 @@ export async function ensureCustomerPortalForJob(input: {
       .from("profiles")
       .select("id")
       .eq("customer_id", input.customerId)
+      .or("portal_role.is.null,portal_role.eq.owner")
+      .limit(1)
       .maybeSingle()
 
     let userId = existingProfile?.id ?? null
@@ -117,6 +119,7 @@ export async function ensureCustomerPortalForJob(input: {
             role: "customer",
             is_active: true,
             customer_id: input.customerId,
+            portal_role: "owner",
             must_set_password: true,
             invited_at: new Date().toISOString(),
             invite_status: "invited",
@@ -214,6 +217,8 @@ export async function inviteCustomerToPortal(customerId: string): Promise<Creden
     .from("profiles")
     .select("id, customer_id")
     .eq("customer_id", customerId)
+    .or("portal_role.is.null,portal_role.eq.owner")
+    .limit(1)
     .maybeSingle()
 
   let userId = existingProfile?.id ?? null
@@ -248,6 +253,7 @@ export async function inviteCustomerToPortal(customerId: string): Promise<Creden
         role: "customer",
         is_active: true,
         customer_id: customerId,
+        portal_role: "owner",
         must_set_password: true,
         invited_at: new Date().toISOString(),
         invited_by: ctx.userId,
@@ -345,6 +351,8 @@ export async function getJobCustomerAccess(jobId: string): Promise<JobAccessInfo
       .from("profiles")
       .select("id, invite_status")
       .eq("customer_id", job.customer_id)
+      .or("portal_role.is.null,portal_role.eq.owner")
+      .limit(1)
       .maybeSingle()
 
     let passwordStatus: JobAccessInfo["passwordStatus"] = "pending"
@@ -569,7 +577,13 @@ export async function updateJobCustomerDetails(
   let loginEmailUpdated = false
   const emailChanged = (before?.email ?? "").trim().toLowerCase() !== (email ?? "")
   if (emailChanged && email) {
-    const { data: profile } = await svc.from("profiles").select("id").eq("customer_id", customerId).maybeSingle()
+    const { data: profile } = await svc
+      .from("profiles")
+      .select("id")
+      .eq("customer_id", customerId)
+      .or("portal_role.is.null,portal_role.eq.owner")
+      .limit(1)
+      .maybeSingle()
     if (profile?.id) {
       if (await isStaffAccount(profile.id, true)) {
         return { ok: false, error: "Details saved, but this login belongs to a staff account and was not changed." }

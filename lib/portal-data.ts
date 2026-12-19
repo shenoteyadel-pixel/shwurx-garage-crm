@@ -30,6 +30,7 @@ export interface PortalInvoice {
   created_at: string
   pay_link_url: string | null
   pay_link_label: string | null
+  po_number: string | null
   comments: { id: string; body: string; author_name: string | null; created_at: string }[]
 }
 
@@ -53,8 +54,17 @@ export interface PortalSummary {
   last_payment: { amount: number; paid_at: string } | null
 }
 
+export interface PortalAccountTerms {
+  company_name: string | null
+  credit_limit: number | null
+  available_credit: number | null
+  payment_terms_days: number
+  po_required: boolean
+}
+
 export interface PortalData {
   customer: { id: string; full_name: string; phone: string | null }
+  account: PortalAccountTerms
   jobs: PortalJob[]
   invoices: PortalInvoice[]
   payments: PortalPayment[]
@@ -150,7 +160,11 @@ export async function loadPortalDataByCustomer(customerId: string): Promise<Port
   const svc = createServiceClient()
 
   const [{ data: customer }, { data: jobs }] = await Promise.all([
-    svc.from("customers").select("id, full_name, mobile").eq("id", customerId).maybeSingle(),
+    svc
+      .from("customers")
+      .select("id, full_name, mobile, company_name, credit_limit, payment_terms_days, po_required")
+      .eq("id", customerId)
+      .maybeSingle(),
     svc
       .from("jobs")
       .select(
@@ -167,7 +181,7 @@ export async function loadPortalDataByCustomer(customerId: string): Promise<Port
     ? await svc
         .from("invoices")
         .select(
-          "id, invoice_number, status, total, amount_paid, issue_date, due_date, created_at, job_id, payment_link_url, payment_link_label, payment_link_enabled",
+          "id, invoice_number, status, total, amount_paid, issue_date, due_date, created_at, job_id, payment_link_url, payment_link_label, payment_link_enabled, po_number",
         )
         .in("job_id", jobIdList)
         .neq("status", "cancelled")
@@ -230,6 +244,7 @@ export async function loadPortalDataByCustomer(customerId: string): Promise<Port
       created_at: inv.created_at,
       pay_link_url: linkLive ? (inv.payment_link_url as string) : null,
       pay_link_label: linkLive ? ((inv.payment_link_label as string) ?? null) : null,
+      po_number: (inv.po_number as string | null) ?? null,
       comments: allComments
         .filter((c) => c.invoice_id === inv.id)
         .map((c) => ({ id: c.id, body: c.body, author_name: c.author_name, created_at: c.created_at })),
@@ -262,8 +277,16 @@ export async function loadPortalDataByCustomer(customerId: string): Promise<Port
     last_payment: payments[0] ? { amount: payments[0].amount, paid_at: payments[0].paid_at } : null,
   }
 
+  const creditLimit = customer.credit_limit == null ? null : Number(customer.credit_limit)
   return {
     customer: { id: customer.id, full_name: customer.full_name, phone: customer.mobile },
+    account: {
+      company_name: (customer.company_name as string | null) ?? null,
+      credit_limit: creditLimit,
+      available_credit: creditLimit == null ? null : round2(creditLimit - summary.outstanding),
+      payment_terms_days: Number(customer.payment_terms_days) || 0,
+      po_required: !!customer.po_required,
+    },
     jobs: portalJobs,
     invoices: portalInvoices,
     payments,

@@ -34,6 +34,8 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
     .from("profiles")
     .select("id")
     .eq("customer_id", id)
+    .or("portal_role.is.null,portal_role.eq.owner")
+    .limit(1)
     .maybeSingle()
   const hasPortalAccount = !!portalProfile
 

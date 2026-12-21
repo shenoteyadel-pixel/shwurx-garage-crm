@@ -107,6 +107,16 @@ export type ServiceKind =
   | "painting"
   | "programming_online"
   | "programming_offline"
+  | "engine"
+  | "transmission"
+  | "electrical"
+  | "chassis"
+  | "collision"
+  | "performance"
+  | "suspension"
+  | "aircon"
+  | "inspection"
+  | "luxury"
 
 export interface Service {
   id: string
@@ -286,8 +296,90 @@ export interface EnquiryFormConfig {
   enabled: boolean
 }
 
+export type PriceTargetKind = "package" | "service"
+
+/**
+ * One admin-entered price. Empty vehicle fields mean "any". Only rules marked
+ * approved are ever shown publicly; no match means "Request a Quotation".
+ */
+export interface PriceRule {
+  id: string
+  targetKind: PriceTargetKind
+  targetSlug: string
+  /** null = any brand */
+  brandSlug: string | null
+  /** "" = any model (case-insensitive match) */
+  model: string
+  /** 0 = no lower bound */
+  yearMin: number
+  /** 0 = no upper bound */
+  yearMax: number
+  /** "" = any engine, e.g. "4.4L V8" */
+  engine: string
+  /** AED, VAT inclusive as entered by the admin */
+  priceMin: number
+  /** 0 = fixed price (priceMin); otherwise an estimated range */
+  priceMax: number
+  approved: boolean
+  note: L10n
+}
+
+export interface ServicePackage {
+  id: string
+  slug: string
+  name: L10n
+  summary: L10n
+  includes: TextItem[]
+  duration: L10n
+  imageId: string | null
+  visible: boolean
+}
+
+/** A real, owner-documented repair. Shown only when documented, visible and its photos are approved. */
+export interface ProjectEntry {
+  id: string
+  slug: string
+  title: L10n
+  summary: L10n
+  story: L10n
+  brandSlug: string | null
+  model: string
+  /** 0 = not stated */
+  year: number
+  serviceSlug: string | null
+  beforeId: string | null
+  afterId: string | null
+  mediaIds: string[]
+  /** https YouTube/Vimeo link or an https .mp4/.webm file; "" = none */
+  videoUrl: string
+  /** YYYY-MM-DD, "" = not stated */
+  completedOn: string
+  documented: boolean
+  visible: boolean
+}
+
+export interface ModulePage {
+  /** page switch; off = 404 and hidden from nav/sitemap */
+  visible: boolean
+  title: L10n
+  intro: L10n
+  seo: SeoFields
+}
+
+export interface CatalogContent {
+  packages: ServicePackage[]
+  priceRules: PriceRule[]
+  projects: ProjectEntry[]
+  estimatorPage: ModulePage & { disclaimer: L10n }
+  packagesPage: ModulePage
+  projectsPage: ModulePage
+  partsPage: ModulePage & { privacyNote: L10n }
+}
+
 export interface WebsiteDocument {
   schemaVersion: 1
+  /** estimator, packages, prices, projects and parts-request settings */
+  catalog: CatalogContent
   business: BusinessInfo
   nav: { header: NavLink[]; footer: NavLink[] }
   pages: PagesContent

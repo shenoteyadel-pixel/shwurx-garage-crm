@@ -1,5 +1,6 @@
 import type { MediaSource, WebsiteDocument } from "./types"
 import { brandHeroId } from "./seed-brands"
+import { applyAdvancedServicesSeed } from "./seed-catalog"
 import {
   blankTeamMember,
   BRAND_HERO_SEED,
@@ -119,6 +120,15 @@ const ITEM_TEMPLATES: Record<string, unknown> = {
   members: blankTeamMember("", 0),
   caseStudies: { id: "", title: L, body: L, mediaIds: [""], documented: false },
   redirects: { from: "", to: "", permanent: true },
+  priceRules: {
+    id: "", targetKind: "package", targetSlug: "", brandSlug: null, model: "", yearMin: 0, yearMax: 0,
+    engine: "", priceMin: 0, priceMax: 0, approved: false, note: L,
+  },
+  projects: {
+    id: "", slug: "", title: L, summary: L, story: L, brandSlug: null, model: "", year: 0, serviceSlug: null,
+    beforeId: null, afterId: null, mediaIds: [], videoUrl: "", completedOn: "", documented: false, visible: false,
+  },
+  includes: { id: "", title: L, body: L },
   galleryIds: "",
   mediaIds: "",
   tags: "",
@@ -129,6 +139,7 @@ const ENUMS: Record<string, readonly string[]> = {
   approval: ["approved", "needs_review", "rejected"],
   source: ["workshop_original", "existing_site_asset", "brand_mark", "upload", "ai_illustration", "ai_generated"] satisfies MediaSource[],
   template: ["standard", "landing"],
+  targetKind: ["package", "service"],
 }
 
 /** Discriminated PageBlock variants; an unknown `type` is reported, never kept. */
@@ -162,7 +173,7 @@ function shapeBlocks(input: unknown, drops: string[] | undefined, path: string):
 
 const NULLABLE_SLUGS = new Set(["brandSlug", "serviceSlug"])
 /** Schema-nullable media references: explicit null must never inherit another item's value. */
-const NULLABLE_IDS = new Set(["logoId", "ogImageId", "heroImageId", "imageId", "defaultOgImageId", "photoId"])
+const NULLABLE_IDS = new Set(["logoId", "ogImageId", "heroImageId", "imageId", "defaultOgImageId", "photoId", "beforeId", "afterId"])
 const NULLABLE_NUMS = new Set(["width", "height", "yearTo"])
 
 /** Shape `input` like `template`: wrong types fall back to the template value. */
@@ -245,7 +256,45 @@ export function parseDocument(
     if (!m.id || memberIds.has(m.id)) issues.push({ level: "error", where: "Team", message: `Missing or duplicate team member id "${m.id}".` })
     memberIds.add(m.id)
   }
+  issues.push(...catalogIssues(doc, ids))
   return issues.some((i) => i.level === "error") ? { ok: false, issues } : { ok: true, doc }
+}
+
+const VIDEO_RE = /^https:\/\/[^\s"'<>]+$/
+
+/** Prices, packages and projects must reference real records and carry sane numbers. */
+export function catalogIssues(doc: WebsiteDocument, mediaIds: Set<string>): ValidationIssue[] {
+  const out: ValidationIssue[] = []
+  const c = doc.catalog
+  const seen = new Set<string>()
+  for (const p of c.packages) {
+    if (!SLUG_RE.test(p.slug) || seen.has(p.slug)) out.push({ level: "error", where: "Packages", message: `Package "${p.name.en}" needs a unique URL slug.` })
+    seen.add(p.slug)
+  }
+  const packageSlugs = new Set(c.packages.map((p) => p.slug))
+  const serviceSlugs = new Set(doc.services.map((s) => s.slug))
+  const brandSlugs = new Set(doc.brands.map((b) => b.slug))
+  c.priceRules.forEach((r, i) => {
+    const where = `Price ${i + 1}`
+    const target = r.targetKind === "package" ? packageSlugs : serviceSlugs
+    if (!target.has(r.targetSlug)) out.push({ level: "error", where, message: `Price points to an unknown ${r.targetKind} "${r.targetSlug}".` })
+    if (r.brandSlug && !brandSlugs.has(r.brandSlug)) out.push({ level: "error", where, message: `Unknown brand "${r.brandSlug}".` })
+    if (!(r.priceMin > 0)) out.push({ level: r.approved ? "error" : "warning", where, message: "Price must be more than 0." })
+    if (r.priceMax !== 0 && r.priceMax < r.priceMin) out.push({ level: "error", where, message: "Maximum price is lower than the minimum." })
+    if (r.yearMin && r.yearMax && r.yearMax < r.yearMin) out.push({ level: "error", where, message: "Year range is reversed." })
+  })
+  const projectSlugs = new Set<string>()
+  for (const p of c.projects) {
+    const where = `Project: ${p.title.en || p.slug}`
+    if (!SLUG_RE.test(p.slug) || projectSlugs.has(p.slug)) out.push({ level: "error", where, message: "Project needs a unique URL slug." })
+    projectSlugs.add(p.slug)
+    if (p.videoUrl && !VIDEO_RE.test(p.videoUrl)) out.push({ level: "error", where, message: "Video link must start with https://." })
+    for (const id of [p.beforeId, p.afterId, ...p.mediaIds]) {
+      if (id && !mediaIds.has(id)) out.push({ level: "warning", where, message: `Missing photo "${id}".` })
+    }
+    if (p.visible && !p.documented) out.push({ level: "warning", where, message: "Hidden publicly until you confirm it is a real, documented repair." })
+  }
+  return out
 }
 
 export function normalizeDocument(input: unknown, drops?: string[]): WebsiteDocument {
@@ -281,6 +330,7 @@ export function normalizeDocument(input: unknown, drops?: string[]): WebsiteDocu
   applyIllustrativeSeed(doc, clean)
   applyBrandHeroSeed(doc, clean)
   applyIdentitySeed(doc)
+  applyAdvancedServicesSeed(doc)
   doc.schemaVersion = 1
   return doc
 }

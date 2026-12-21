@@ -2,6 +2,7 @@ import type { MediaAsset, SeoFields, TeamMember, TeamPage, WebsiteDocument } fro
 import { brandHeroId, seedBrands, t } from "./seed-brands"
 import brandHeroes from "@/data/editorial/brand-heroes-v2.json"
 import { seedServices } from "./seed-services"
+import { ADVANCED_SERVICES_SEED, advancedServices, seedCatalog } from "./seed-catalog"
 import { DEFAULT_ANALYTICS } from "./analytics"
 import type { HomeSection } from "./types"
 import { appointmentDefaults } from "./appointment"
@@ -369,7 +370,8 @@ export function seedDocument(): WebsiteDocument {
       custom: [],
     },
     brands: seedBrands(),
-    services: seedServices(),
+    services: [...seedServices(), ...advancedServices()],
+    catalog: seedCatalog(),
     media: media(),
     seo: {
       siteName: t("SHWURX Auto Service Center", "مركز شوركس لخدمة السيارات"),
@@ -418,6 +420,6 @@ export function seedDocument(): WebsiteDocument {
     analytics: structuredClone(DEFAULT_ANALYTICS),
     strings: { en: {}, ar: {} },
     images: {},
-    appliedSeeds: [ILLUSTRATIVE_SEED, BRAND_HERO_SEED, IDENTITY_SEED],
+    appliedSeeds: [ILLUSTRATIVE_SEED, BRAND_HERO_SEED, IDENTITY_SEED, ADVANCED_SERVICES_SEED],
   }
 }

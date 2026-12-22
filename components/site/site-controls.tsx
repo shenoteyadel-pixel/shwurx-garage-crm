@@ -25,7 +25,7 @@ function Segment({
       aria-pressed={active}
       aria-label={label}
       className={cn(
-        "inline-flex min-w-8 items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition",
+        "inline-flex h-10 min-w-11 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-semibold transition xl:h-8 xl:min-w-9 xl:px-2.5 xl:text-xs",
         active
           ? "bg-primary text-primary-foreground shadow-sm"
           : "text-muted-foreground hover:text-foreground",
@@ -76,11 +76,11 @@ export function AppearanceToggle() {
   return (
     <Group>
       <Segment active={mounted && !isDark} onClick={() => setTheme("light")} label={dict.controls.light}>
-        <Sun className="h-3.5 w-3.5" />
+        <Sun className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
         <span className="hidden sm:inline">{dict.controls.light}</span>
       </Segment>
       <Segment active={mounted && isDark} onClick={() => setTheme("dark")} label={dict.controls.dark}>
-        <Moon className="h-3.5 w-3.5" />
+        <Moon className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
         <span className="hidden sm:inline">{dict.controls.dark}</span>
       </Segment>
     </Group>

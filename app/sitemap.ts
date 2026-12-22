@@ -21,7 +21,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   paths.push("/blog", LAB_BASE_PATH, ...liveModules().map((m) => labModulePath(m.id)))
   if (doc.pages.appointment.visible && !doc.pages.appointment.seo.noindex) paths.push("/appointment")
 
-  for (const [path, page] of [["/packages", doc.catalog.packagesPage], ["/projects", doc.catalog.projectsPage], ["/estimate", doc.catalog.estimatorPage], ["/parts", doc.catalog.partsPage]] as const) {
+  for (const [path, page] of [["/packages", doc.catalog.packagesPage], ["/projects", doc.catalog.projectsPage], ["/estimate", doc.catalog.estimatorPage], ["/spare-parts", doc.catalog.partsPage]] as const) {
     if (page.visible && !page.seo.noindex) paths.push(path)
   }
   if (isTeamPagePublic(doc) && !doc.pages.team.seo.noindex) paths.push("/team")

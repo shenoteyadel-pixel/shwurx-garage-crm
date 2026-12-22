@@ -22,7 +22,7 @@ const QUALITY = {
 
 export async function generateMetadata(): Promise<Metadata> {
   const { doc, lang, preview } = await siteContext()
-  return buildMetadata(doc, lang, "/parts", doc.catalog.partsPage.seo, preview)
+  return buildMetadata(doc, lang, "/spare-parts", doc.catalog.partsPage.seo, preview)
 }
 
 export default async function PartsPage() {

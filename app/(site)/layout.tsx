@@ -67,6 +67,15 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
           ...visibleNav(doc, doc.nav.header).map((l) => ({ href: localePath(lang, l.href), label: pick(l.label, lang) })),
           { href: localePath(lang, "/automotive-lab"), label: ar ? "مختبر السيارات" : "Automotive Lab" },
         ]}
+        more={[
+          { on: doc.catalog.estimatorPage.visible, href: "/estimate", en: "Get an estimate", ar: "احصل على تقدير" },
+          { on: doc.catalog.packagesPage.visible, href: "/packages", en: "Service packages", ar: "باقات الخدمة" },
+          { on: doc.catalog.partsPage.visible, href: "/spare-parts", en: "Spare parts", ar: "قطع الغيار" },
+          { on: doc.catalog.projectsPage.visible, href: "/projects", en: "Our projects", ar: "أعمالنا" },
+        ]
+          .filter((l) => l.on)
+          .map((l) => ({ href: localePath(lang, l.href), label: ar ? l.ar : l.en }))}
+        moreLabel={ar ? "المزيد" : "More"}
         homeHref={localePath(lang, "/")}
         enquireHref={localePath(lang, doc.pages.appointment.visible ? "/appointment" : "/contact#enquire")}
         enquireLabel={ar ? "احجز موعداً" : "Book an appointment"}

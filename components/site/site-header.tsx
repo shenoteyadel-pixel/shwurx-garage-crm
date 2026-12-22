@@ -2,8 +2,8 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { useEffect, useState } from "react"
-import { Search, Menu, X, ArrowRight, UserRound, CalendarCheck } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { Search, Menu, X, ArrowRight, UserRound, CalendarCheck, ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { track } from "@/lib/site-track"
 import { stripLocale } from "@/lib/website/paths"
@@ -15,8 +15,88 @@ export interface HeaderLink {
   label: string
 }
 
+function MoreMenu({
+  label,
+  links,
+  isActive,
+}: {
+  label: string
+  links: HeaderLink[]
+  isActive: (href: string) => boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const pathname = usePathname()
+  const anyActive = links.some((l) => isActive(l.href))
+
+  useEffect(() => setOpen(false), [pathname])
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false)
+    }
+    document.addEventListener("mousedown", onDown)
+    document.addEventListener("keydown", onKey)
+    return () => {
+      document.removeEventListener("mousedown", onDown)
+      document.removeEventListener("keydown", onKey)
+    }
+  }, [open])
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-controls="site-more-menu"
+        className={cn(
+          "relative flex h-20 items-center gap-1 whitespace-nowrap px-3 text-sm font-semibold tracking-wide transition",
+          anyActive ? "text-primary" : "text-foreground/80 hover:text-foreground",
+        )}
+      >
+        {label}
+        <ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180")} strokeWidth={2.5} aria-hidden="true" />
+        {anyActive && <span className="absolute inset-x-3 bottom-0 h-1 rounded-t-full bg-primary" />}
+      </button>
+      {open && (
+        <ul
+          id="site-more-menu"
+          className="absolute end-0 top-full z-50 mt-1 flex w-56 flex-col gap-1 rounded-xl border border-border bg-popover p-2 text-popover-foreground shadow-lg"
+        >
+          {links.map((l) => {
+            const active = isActive(l.href)
+            return (
+              <li key={l.href}>
+                <Link
+                  href={l.href}
+                  onClick={() => setOpen(false)}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex min-h-10 items-center justify-between rounded-lg px-3 text-sm font-semibold transition",
+                    active ? "bg-primary/10 text-primary" : "hover:bg-accent",
+                  )}
+                >
+                  {l.label}
+                  <ArrowRight className="h-4 w-4 opacity-50 rtl:rotate-180" aria-hidden="true" />
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 export function SiteHeader({
   nav,
+  more = [],
+  moreLabel = "More",
   homeHref,
   enquireHref,
   enquireLabel,
@@ -31,6 +111,8 @@ export function SiteHeader({
   loginHref: string
   loginLabel: string
   nav: HeaderLink[]
+  more?: HeaderLink[]
+  moreLabel?: string
   homeHref: string
   enquireHref: string
   enquireLabel: string
@@ -100,6 +182,7 @@ export function SiteHeader({
               </Link>
             )
           })}
+          {more.length > 0 && <MoreMenu label={moreLabel} links={more} isActive={isActive} />}
         </nav>
 
         <div className="ms-auto flex items-center gap-2 xl:ms-4">
@@ -134,7 +217,7 @@ export function SiteHeader({
       {open && (
         <div id="site-mobile-menu" className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-border bg-background xl:hidden">
           <nav aria-label="Main" className="mx-auto flex max-w-7xl flex-col gap-1 px-4 py-4">
-            {nav.map((l) => {
+            {[...nav, ...more].map((l) => {
               const active = isActive(l.href)
               return (
                 <Link

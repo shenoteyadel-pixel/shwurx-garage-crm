@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { ShieldCheck } from "lucide-react"
 import { buildMetadata, localePath, pick, siteContext } from "@/lib/website/render"
-import { EnquiryForm } from "@/components/site/enquiry-form"
+import { PartsRequestForm } from "@/components/site/parts-request-form"
 import { ContactActions } from "@/components/site/contact-actions"
 
 const QUALITY = {
@@ -74,31 +74,14 @@ export default async function PartsPage() {
 
       <div className="lg:col-span-3">
         {f.enabled ? (
-          <EnquiryForm
+          <PartsRequestForm
             lang={lang}
-            formId="enquiry"
-            heading={ar ? "اطلب قطعة غيار" : "Request a part"}
-            intro={ar ? "أرسل رقم الشاصي أو رقم القطعة وسنرد بالسعر والتوفر." : "Send your VIN or part number and we'll reply with price and availability."}
-            labels={{
-              name: pick(f.labels.name, lang),
-              phone: pick(f.labels.phone, lang),
-              brand: pick(f.labels.brand, lang),
-              model: pick(f.labels.model, lang),
-              year: pick(f.labels.year, lang),
-              service: pick(f.labels.service, lang),
-              details: ar ? "تفاصيل القطعة" : "Part details",
-              submit: ar ? "أرسل الطلب" : "Send request",
-            }}
             privacyNote={pick(f.privacyNote, lang)}
             privacyHref={localePath(lang, "/privacy")}
-            successTitle={pick(f.successTitle, lang)}
-            successBody={pick(f.successBody, lang)}
-            nextSteps={pick(f.nextSteps, lang)}
+            statusHref={localePath(lang, "/request-status")}
             brands={doc.brands
               .filter((b) => b.visible)
-              .map((b) => ({ slug: b.slug, name: pick(b.name, lang), models: b.models.map((m) => m.name), serviceSlugs: b.serviceSlugs }))}
-            services={[]}
-            defaultDetails={template}
+              .map((b) => ({ slug: b.slug, name: pick(b.name, lang), models: b.models.map((m) => m.name) }))}
             preview={preview}
           />
         ) : (

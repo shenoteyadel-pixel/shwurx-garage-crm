@@ -52,8 +52,10 @@ export default async function TechnicianDashboard({ searchParams }: { searchPara
   let query = supabase
     .from("technician_tasks")
     .select(
-      "id, title, status, priority, deadline, worked_seconds, timer_started_at, trade, technician:profiles!technician_tasks_technician_id_fkey(full_name), job:jobs(job_number, plate_code, plate_number, vehicle_make, vehicle_model, vehicle_year, complaint)",
+      "id, title, status, priority, deadline, worked_seconds, timer_started_at, trade, technician:profiles!technician_tasks_technician_id_fkey(full_name), job:jobs!inner(job_number, plate_code, plate_number, vehicle_make, vehicle_model, vehicle_year, complaint)",
     )
+    .neq("job.stage", "delivered")
+    .is("job.deleted_at", null)
     .order("deadline", { ascending: true, nullsFirst: false })
     .limit(300)
   if (!showAll) query = query.eq("technician_id", ctx.userId)

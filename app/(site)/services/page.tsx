@@ -4,20 +4,14 @@ import { ArrowRight, Car, Cpu, HardDrive, PaintBucket, ScanSearch, Wrench, type 
 import { getServerI18n } from "@/lib/i18n/server"
 import { buildMetadata, localePath, pick, siteContext } from "@/lib/website/render"
 import type { ServiceKind } from "@/lib/website/types"
+import { SERVICE_ICONS } from "@/lib/website/service-icons"
 
 export async function generateMetadata(): Promise<Metadata> {
   const { doc, lang, preview } = await siteContext()
   return buildMetadata(doc, lang, "/services", doc.pages.servicesIndex.seo, preview)
 }
 
-const ICONS: Record<ServiceKind, LucideIcon> = {
-  mechanical: Wrench,
-  diagnostics: ScanSearch,
-  bodywork: Car,
-  painting: PaintBucket,
-  programming_online: Cpu,
-  programming_offline: HardDrive,
-}
+const ICONS: Record<ServiceKind, LucideIcon> = SERVICE_ICONS
 
 export default async function ServicesPage() {
   const [{ doc, lang, source }, { dict }] = await Promise.all([siteContext(), getServerI18n()])

@@ -22,6 +22,9 @@ export interface EnquiryFormProps {
   services: { slug: string; name: string }[]
   defaultBrand?: string | null
   defaultService?: string | null
+  defaultModel?: string
+  defaultYear?: string
+  defaultDetails?: string
   /** editor preview: never submits */
   preview?: boolean
 }
@@ -314,7 +317,7 @@ export function EnquiryForm(p: EnquiryFormProps) {
           <label htmlFor={id("model")} className={label}>
             {p.labels.model}
           </label>
-          <input id={id("model")} name="model" list={id("models")} maxLength={60} dir="auto" className={input} />
+          <input id={id("model")} name="model" list={id("models")} maxLength={60} dir="auto" defaultValue={p.defaultModel} className={input} />
           <datalist id={id("models")}>
             {models.map((x) => (
               <option key={x} value={x} />
@@ -332,6 +335,7 @@ export function EnquiryForm(p: EnquiryFormProps) {
             maxLength={4}
             dir="ltr"
             placeholder="2019"
+            defaultValue={p.defaultYear}
             className={`${input} text-start`}
             {...aria("year")}
           />
@@ -347,6 +351,7 @@ export function EnquiryForm(p: EnquiryFormProps) {
             rows={3}
             maxLength={1000}
             dir="auto"
+            defaultValue={p.defaultDetails}
             className={`${input} h-auto py-2`}
             {...aria("details")}
           />

@@ -7,6 +7,8 @@ import { notifyByPermission } from "@/lib/actions-notifications"
 
 import { LEAD_STATUSES, type LeadStatus } from "@/lib/lead-status"
 import { isManualLeadSource } from "@/lib/manual-lead"
+import { publicStage, TRACKABLE_KINDS } from "@/lib/website/parts-request"
+import { sendRequestStageEmail } from "@/lib/website/request-emails"
 
 export type { LeadStatus }
 
@@ -76,6 +78,21 @@ export async function setLeadStatus(id: string, status: LeadStatus) {
     .eq("id", id)
   if (error) throw new Error(error.message)
   await logAction(ctx, "lead.set_status", "lead", id, { status })
+
+  // Tell the customer when a tracked website request moves to a new public stage.
+  const md = lead.metadata ?? {}
+  const code = typeof md.tracking_code === "string" ? md.tracking_code : null
+  if (code && lead.email && TRACKABLE_KINDS.has(String(md.kind)) && publicStage(status) !== publicStage(lead.status)) {
+    await sendRequestStageEmail({
+      to: lead.email,
+      name: (lead.name || "").trim() || "there",
+      code,
+      stage: publicStage(status),
+      lang: md.locale === "ar" ? "ar" : "en",
+      kind: md.kind === "parts_request" ? "parts_request" : "website_enquiry",
+      leadId: id,
+    })
+  }
   revalidatePath("/leads")
 }
 

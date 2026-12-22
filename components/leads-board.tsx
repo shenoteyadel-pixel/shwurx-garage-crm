@@ -296,6 +296,38 @@ function LeadCard({
               </span>
             ) : null}
           </div>
+          {md.kind === "parts_request" || md.tracking_code ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+              {md.tracking_code ? (
+                <span className="rounded-md bg-muted px-2 py-1 font-mono text-foreground">{String(md.tracking_code)}</span>
+              ) : null}
+              {md.vin ? <span className="rounded-md border border-border px-2 py-1 font-mono">VIN {String(md.vin)}</span> : null}
+              {md.part_number ? (
+                <span className="rounded-md border border-border px-2 py-1 font-mono">P/N {String(md.part_number)}</span>
+              ) : null}
+              {md.matched_customer_id && !lead.customer_id ? (
+                <a href={`/customers/${String(md.matched_customer_id)}`} className="rounded-md border border-primary/30 px-2 py-1 text-primary hover:underline">
+                  Existing customer
+                </a>
+              ) : null}
+            </div>
+          ) : null}
+          {Array.isArray(md.photos) && md.photos.length ? (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {md.photos.map((_: unknown, i: number) => (
+                <a
+                  key={i}
+                  href={`/api/lead-photo?lead=${lead.id}&i=${i}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block h-16 w-16 overflow-hidden rounded-md border border-border bg-muted"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- private, auth-gated stream */}
+                  <img src={`/api/lead-photo?lead=${lead.id}&i=${i}`} alt={`Part photo ${i + 1}`} loading="lazy" className="h-full w-full object-cover" />
+                </a>
+              ))}
+            </div>
+          ) : null}
           {lead.service_interest ? (
             <div className="mt-2 inline-flex items-center gap-1.5 text-sm text-foreground">
               <Wrench className="h-3.5 w-3.5 text-primary" /> {lead.service_interest}

@@ -19,6 +19,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { publicSiteInfo } from "@/lib/site-info"
+import { SERVICE_ICONS as SHARED_SERVICE_ICONS } from "@/lib/website/service-icons"
 import { getServerI18n } from "@/lib/i18n/server"
 import { resolveImage } from "@/lib/site-content"
 import { interpolate } from "@/lib/i18n/dictionaries"
@@ -40,14 +41,7 @@ const HERO_VIDEO = "/site/hero-workshop.mp4"
 const HERO_ICONS = [UserCog, Cpu, BadgeCheck]
 const ABOUT_ICONS = [Star, Cpu, BadgeCheck, ClipboardCheck, HeartHandshake]
 
-const SERVICE_ICONS: Record<ServiceKind, LucideIcon> = {
-  mechanical: Wrench,
-  diagnostics: ScanSearch,
-  bodywork: Car,
-  painting: PaintBucket,
-  programming_online: Cpu,
-  programming_offline: HardDrive,
-}
+const SERVICE_ICONS: Record<ServiceKind, LucideIcon> = SHARED_SERVICE_ICONS
 
 /** Bundled marks for brands that have no approved logo in the media library. */
 const BUNDLED_LOGOS = new Set([

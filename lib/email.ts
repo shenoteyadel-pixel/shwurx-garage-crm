@@ -36,7 +36,7 @@ export async function sendEmail(opts: {
 
 const LINK_FOOTNOTE = "This link will expire for your security. If you didn't expect this email, you can ignore it."
 
-function shell(title: string, bodyHtml: string, cta: { label: string; url: string }, footnote: string | null = LINK_FOOTNOTE) {
+export function shell(title: string, bodyHtml: string, cta: { label: string; url: string }, footnote: string | null = LINK_FOOTNOTE) {
   return `<!doctype html><html><body style="margin:0;background:#0f1115;font-family:Arial,Helvetica,sans-serif;color:#e5e7eb;padding:32px">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
     <table role="presentation" width="480" cellpadding="0" cellspacing="0" style="background:#171a21;border:1px solid #262b36;border-radius:14px;overflow:hidden">
@@ -55,7 +55,7 @@ function shell(title: string, bodyHtml: string, cta: { label: string; url: strin
   </td></tr></table></body></html>`
 }
 
-function esc(v: string | null | undefined): string {
+export function esc(v: string | null | undefined): string {
   return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!)
 }
 

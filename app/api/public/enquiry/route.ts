@@ -8,6 +8,8 @@ import { intakeIsDryRun, normalizePhone, readBoundedJson } from "@/lib/website/i
 import { publicPath, sanitizeTouch } from "@/lib/website/intake-attribution"
 import { conversionToken } from "@/lib/website/conversion-token"
 import type { WebsiteDocument } from "@/lib/website/types"
+import { matchExistingCustomer } from "@/lib/website/customer-match"
+import { newTrackingCode } from "@/lib/website/parts-request"
 
 export const runtime = "nodejs"
 
@@ -145,9 +147,12 @@ export async function POST(request: Request) {
     const first = (a.first && typeof a.first === "object" ? a.first : a) as Record<string, unknown>
     const latest = (a.latest && typeof a.latest === "object" ? a.latest : a) as Record<string, unknown>
 
+    const trackingCode = newTrackingCode()
     const metadata = {
       kind: "website_enquiry",
       submission_id: submissionId,
+      tracking_code: trackingCode,
+      matched_customer_id: await matchExistingCustomer(phone),
       form_id: formKey,
       page_context: pageContext,
       locale,
@@ -205,7 +210,7 @@ export async function POST(request: Request) {
       /* notification is best-effort */
     }
 
-    return reply(request, "received", 200, { id: data.id })
+    return reply(request, "received", 200, { id: data.id, trackingCode })
   } catch {
     return reply(request, "error", 500)
   }

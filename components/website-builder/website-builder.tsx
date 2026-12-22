@@ -50,6 +50,7 @@ import {
 } from "./fields"
 import { AnalyticsSection } from "./analytics-section"
 import { TeamSection } from "./team-section"
+import { CatalogSection } from "./catalog-section"
 import { AppointmentPageSection, AppointmentFormSection } from "./appointment-section"
 
 export type BuilderSection =
@@ -58,6 +59,7 @@ export type BuilderSection =
   | "team"
   | "brands"
   | "services"
+  | "catalog"
   | "custom"
   | "nav"
   | "form"
@@ -76,6 +78,7 @@ const SECTIONS: { key: Section; label: string }[] = [
   { key: "team", label: "Team" },
   { key: "brands", label: "Brands" },
   { key: "services", label: "Services" },
+  { key: "catalog", label: "Packages & pricing" },
   { key: "custom", label: "Custom pages" },
   { key: "nav", label: "Navigation" },
   { key: "form", label: "Forms" },
@@ -374,6 +377,7 @@ export function WebsiteBuilder({ state, open }: { state: EditorState; open?: Bui
         )}
         {section === "brands" && <BrandsSection key={focus?.nonce ?? "brands"} doc={doc} mutate={mutate} focusId={focus?.id} />}
         {section === "services" && <ServicesSection key={focus?.nonce ?? "services"} doc={doc} mutate={mutate} focusId={focus?.id} />}
+        {section === "catalog" && <CatalogSection doc={doc} mutate={mutate} />}
         {section === "custom" && <CustomPagesSection doc={doc} mutate={mutate} />}
         {section === "nav" && <NavSection doc={doc} mutate={mutate} />}
         {section === "form" && <FormSection doc={doc} mutate={mutate} />}

@@ -4,7 +4,8 @@ import { cookies } from "next/headers"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { requireNetworkActor, audit, denyAndLog, PERSONA_COOKIE } from "@/lib/parts-network/server"
-import { PERSONAS, SUPPLIERS, state, withLock } from "@/lib/parts-network/demo-store"
+import { state, withLock } from "@/lib/parts-network/demo-store"
+import { allPersonas, allSuppliers } from "@/lib/parts-network/market/store"
 import { authorize, claimResource, passportResource } from "@/lib/parts-network/access"
 import { ClaimError, findDuplicateClaims, transitionClaim } from "@/lib/parts-network/claims"
 import { normaliseWeights } from "@/lib/parts-network/scoring"
@@ -31,7 +32,7 @@ function fail(e: unknown): Result {
 
 export async function switchPersona(userId: string): Promise<Result> {
   const { actor } = await requireNetworkActor()
-  const target = PERSONAS.find((p) => p.userId === userId)
+  const target = allPersonas().find((p) => p.userId === userId)
   if (!target) return { ok: false, error: "Unknown persona" }
   const jar = await cookies()
   jar.set(PERSONA_COOKIE, target.userId, { httpOnly: true, sameSite: "lax", secure: true, path: "/parts-network", maxAge: 60 * 60 * 8 })
@@ -84,7 +85,7 @@ export async function moveClaim(input: unknown): Promise<Result> {
       if (idx < 0) return { ok: false, error: "Claim not found" } as Result
       const claim = s.claims[idx]
       const passport = s.passports.find((p) => p.id === claim.passportId)
-      const access = authorize(actor, "claim.update", claimResource(claim, passport, SUPPLIERS))
+      const access = authorize(actor, "claim.update", claimResource(claim, passport, allSuppliers()))
       if (!access.ok) {
         denyAndLog(actor, "claim.update", claimId, access.reason)
         return { ok: false, error: "Claim not found" } as Result

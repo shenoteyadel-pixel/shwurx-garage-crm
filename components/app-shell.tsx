@@ -151,6 +151,7 @@ const NAV_GROUPS = [
       { href: "/marketplace/reports", label: "Marketplace Reports", icon: BarChart3, anyOf: ["marketplace.finance", "reports.financial"] },
       { href: "/marketplace/settings", label: "Marketplace Settings", icon: Settings, anyOf: ["marketplace.settings"] },
       { href: "/marketplace/regions", label: "Countries & Currencies", icon: Settings, anyOf: ["marketplace.settings"] },
+      { href: "/marketplace/markets", label: "Markets (Owner)", icon: Settings, anyOf: ["marketplace.settings"] },
     ],
   },
   {

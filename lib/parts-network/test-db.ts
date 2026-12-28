@@ -8,7 +8,7 @@ const TEST_PROJECT_URL = "https://qqteizlaqymbteegwykf.supabase.co"
 
 let client: SupabaseClient | null = null
 
-function testDb(): SupabaseClient {
+export function testDb(): SupabaseClient {
   const key = process.env.PN_TEST_SUPABASE_SERVICE_ROLE_KEY
   if (!key) throw new Error("Test database is not configured")
   client ??= createClient(TEST_PROJECT_URL, key, { auth: { persistSession: false, autoRefreshToken: false } })

@@ -1,4 +1,4 @@
-import { test } from "node:test"
+import { after, test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { PGlite } from "@electric-sql/pglite"
@@ -17,9 +17,22 @@ function appointmentRpc(): string {
   return fixture.slice(start, end)
 }
 
+// One PGlite (WASM) instance per file: creating and closing several in a row has
+// crashed V8 during worker teardown on CI. Each test resets the schema instead.
+let shared: PGlite | null = null
+
+after(async () => {
+  await shared?.close()
+  shared = null
+})
+
 async function freshDb() {
-  const db = new PGlite()
+  shared ??= new PGlite()
+  const db = shared
+  await db.exec("rollback").catch(() => {})
   await db.exec(`
+    drop table if exists public.appointments cascade;
+    drop function if exists public.submit_appointment cascade;
     create table public.appointments (
       id uuid primary key default gen_random_uuid(),
       name text, phone text, email text, vehicle_make text, vehicle_model text,
@@ -70,7 +83,6 @@ test("060: simultaneous submits with one submission id persist exactly one appoi
   assert.equal(ids.size, 1, "every caller gets the same row id")
   assert.equal(results.filter((r) => r.outcome === "received").length, 1)
   assert.equal(results.filter((r) => r.outcome === "duplicate").length, 4)
-  await db.close()
 })
 
 test("060: without the index the same race creates duplicates (documents the gap it closes)", async () => {
@@ -79,7 +91,6 @@ test("060: without the index the same race creates duplicates (documents the gap
   await Promise.all(Array.from({ length: 3 }, () => submitOnce({ submissionId: SID, find, insert })))
   const count = await db.query<{ n: number }>("select count(*)::int as n from public.appointments")
   assert.equal(count.rows[0].n, 3)
-  await db.close()
 })
 
 test("060: pre-check aborts without creating the index when duplicates exist", async () => {
@@ -91,7 +102,6 @@ test("060: pre-check aborts without creating the index when duplicates exist", a
   await db.exec("rollback").catch(() => {})
   const idx = await db.query("select 1 from pg_indexes where indexname = 'appointments_submission_id_uniq'")
   assert.equal(idx.rows.length, 0)
-  await db.close()
 })
 
 test("060: rows without a submission id are unaffected, and rollback drops the index", async () => {
@@ -104,7 +114,6 @@ test("060: rows without a submission id are unaffected, and rollback drops the i
   await db.exec(rollback)
   const idx = await db.query("select 1 from pg_indexes where indexname = 'appointments_submission_id_uniq'")
   assert.equal(idx.rows.length, 0)
-  await db.close()
 })
 
 test("060: explicit JSON null submission ids pass the pre-check, are preserved, and replay cleanly", async () => {
@@ -128,7 +137,6 @@ test("060: explicit JSON null submission ids pass the pre-check, are preserved, 
   const { insert } = routeAdapters(db, SID)
   assert.equal((await insert()).ok, true)
   assert.equal((await insert()).ok, false, "real ids remain unique after replay")
-  await db.close()
 })
 
 test("submitOnce: a non-unique insert failure is reported, not masked as duplicate", async () => {

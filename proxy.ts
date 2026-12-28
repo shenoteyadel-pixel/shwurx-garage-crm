@@ -31,6 +31,7 @@ function isPublicPath(path: string): boolean {
     "/api/cron", // Vercel Cron + backup heartbeat; each route requires Bearer CRON_SECRET
     "/api/health", // uptime probe for external monitors; returns no data
     "/loyalty/join", // customer loyalty enrollment via opaque QR token; verified by mobile digits
+    "/passport", // public parts passport via signed QR token; shows warranty info only
   ]
   for (const prefix of tokenizedPrefixes) {
     if (path === prefix || path.startsWith(prefix + "/")) return true

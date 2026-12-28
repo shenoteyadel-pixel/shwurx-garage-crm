@@ -271,3 +271,68 @@ export async function notifyOrderAction(orderId: string, action: string, actorUs
     console.log("[v0] notifyOrderAction failed:", (e as Error).message)
   }
 }
+
+export const REMINDER_WINDOW_HOURS = 6
+
+export async function sendQuoteClosingReminders() {
+  const admin = createServiceClient()
+  const now = new Date()
+  const until = new Date(now.getTime() + REMINDER_WINDOW_HOURS * 3600_000)
+  const { data: requests, error } = await admin
+    .from("pn_market_requests")
+    .select("id, make, model, model_year, delivery_city, country, closes_at")
+    .in("status", ["open", "partially_awarded"])
+    .gt("closes_at", now.toISOString())
+    .lte("closes_at", until.toISOString())
+    .limit(200)
+  if (error) throw new Error(error.message)
+
+  let reminded = 0
+  for (const r of requests ?? []) {
+    const [{ data: matches }, { data: quoted }, { data: lines }] = await Promise.all([
+      admin.from("pn_market_matches").select("supplier_id").eq("request_id", r.id).is("declined_at", null).is("reminded_at", null),
+      admin.from("pn_market_quotes").select("supplier_id").eq("request_id", r.id).in("status", ["active", "accepted"]),
+      admin.from("pn_market_request_lines").select("description, quantity").eq("request_id", r.id).order("position"),
+    ])
+    const hasQuoted = new Set((quoted ?? []).map((q) => q.supplier_id as string))
+    const pending = (matches ?? []).map((m) => m.supplier_id as string).filter((id) => !hasQuoted.has(id))
+    if (!pending.length) continue
+
+    const hoursLeft = Math.max(1, Math.round((new Date(r.closes_at).getTime() - now.getTime()) / 3600_000))
+    const closes =
+      new Date(r.closes_at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dubai" }) +
+      " (UAE time)"
+    const parts = (lines ?? []).map((l) => `${l.description} × ${l.quantity}`)
+    const subject = `Quotes close in ${hoursLeft}h: ${vehicle(r)}`
+
+    for (const supplierId of pending) {
+      // Claim the reminder first so overlapping cron runs never email the same supplier twice.
+      const { data: claimed } = await admin
+        .from("pn_market_matches")
+        .update({ reminded_at: now.toISOString() })
+        .eq("request_id", r.id)
+        .eq("supplier_id", supplierId)
+        .is("reminded_at", null)
+        .select("supplier_id")
+      if (!claimed?.length) continue
+
+      const sup = await supplierOrg(supplierId)
+      const to = await recipients(sup?.org_id ?? null, SUPPLIER_ROLES, "")
+      if (!to.length) continue
+      const html = shell(
+        "Quotes close soon",
+        `<p>You haven't quoted on this <strong>${esc(vehicle(r))}</strong> request yet. Quotes close in about ${hoursLeft} hour${hoursLeft === 1 ? "" : "s"}.</p>
+         ${table([
+           ["Parts", parts.slice(0, 5).join(", ") + (parts.length > 5 ? ` +${parts.length - 5} more` : "")],
+           ["Deliver to", [r.delivery_city, r.country].filter(Boolean).join(", ")],
+           ["Quotes close", closes],
+         ])}`,
+        { label: "Send a quote", url: `${siteUrl()}/trade/requests/${r.id}` },
+        "You get this email because your business matched this request on SWURX Trade.",
+      )
+      await deliver(to, `quote-reminder-${r.id}-${supplierId}`, subject, html)
+      reminded++
+    }
+  }
+  return { requests: requests?.length ?? 0, reminded }
+}

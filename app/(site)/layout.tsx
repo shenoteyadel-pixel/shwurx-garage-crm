@@ -65,12 +65,14 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         logo={siteLogo ? { url: siteLogo.url, alt: pick(siteLogo.alt, lang) || "SHWURX" } : null}
         nav={[
           ...visibleNav(doc, doc.nav.header).map((l) => ({ href: localePath(lang, l.href), label: pick(l.label, lang) })),
+          ...(doc.catalog.partsPage.visible
+            ? [{ href: localePath(lang, "/spare-parts"), label: ar ? "سوق قطع الغيار" : "Parts Marketplace" }]
+            : []),
           { href: localePath(lang, "/automotive-lab"), label: ar ? "مختبر السيارات" : "Automotive Lab" },
         ]}
         more={[
           { on: doc.catalog.estimatorPage.visible, href: "/estimate", en: "Get an estimate", ar: "احصل على تقدير" },
           { on: doc.catalog.packagesPage.visible, href: "/packages", en: "Service packages", ar: "باقات الخدمة" },
-          { on: doc.catalog.partsPage.visible, href: "/spare-parts", en: "Spare parts", ar: "قطع الغيار" },
           { on: doc.catalog.projectsPage.visible, href: "/projects", en: "Our projects", ar: "أعمالنا" },
         ]
           .filter((l) => l.on)

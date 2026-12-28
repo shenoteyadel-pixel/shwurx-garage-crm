@@ -761,6 +761,27 @@ create policy pn_notif_select on public.pn_notifications for select using (
   public.pn_is_staff() or public.pn_has_role(org_id, array['workshop_owner','service_advisor','parts_manager','finance']));
 -- pn_api_nonces: no policies on purpose; only the service role touches it.
 
+-- Explicit table privileges instead of relying on Supabase defaults (which grant anon full access,
+-- and are missing entirely on fresh branches). RLS still decides which rows each user can touch.
+-- anon gets nothing: the public passport page goes through pn_public_passport() only.
+revoke all on
+  public.pn_organizations, public.pn_memberships, public.pn_suppliers, public.pn_supplier_brand_authorizations,
+  public.pn_scoring_weights, public.pn_parts_requests, public.pn_quotations, public.pn_transactions,
+  public.pn_documents, public.pn_warranty_policies, public.pn_passports, public.pn_passport_photos,
+  public.pn_passport_events, public.pn_warranty_certificates, public.pn_claims, public.pn_claim_evidence,
+  public.pn_claim_events, public.pn_audit_log, public.pn_approvals, public.pn_api_nonces,
+  public.pn_notifications, public.pn_supplier_performance
+from anon, authenticated;
+
+grant select, insert, update, delete on
+  public.pn_organizations, public.pn_memberships, public.pn_suppliers, public.pn_supplier_brand_authorizations,
+  public.pn_scoring_weights, public.pn_parts_requests, public.pn_quotations, public.pn_transactions,
+  public.pn_documents, public.pn_warranty_policies, public.pn_passports, public.pn_passport_photos,
+  public.pn_passport_events, public.pn_warranty_certificates, public.pn_claims, public.pn_claim_evidence,
+  public.pn_claim_events, public.pn_approvals, public.pn_notifications
+to authenticated;
+grant select on public.pn_audit_log, public.pn_supplier_performance to authenticated;
+
 select public.pn_audit('migration.applied', 'schema', '093_parts_network', jsonb_build_object('env', 'staging'));
 
 commit;

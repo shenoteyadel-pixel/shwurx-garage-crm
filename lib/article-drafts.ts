@@ -78,7 +78,7 @@ export function withPublishedSnapshot(draft: DraftArticle, live: Article | null)
  */
 export function publicSnapshot(a: Article): Record<string, unknown> {
   const pick = (l: ArticleLang): LocaleCopy => (localeIssues(a.content[l]).length === 0 ? a.content[l] : emptyCopy())
-  const content = { en: pick("en"), ar: pick("ar") }
+  const content = { en: pick("en"), ar: pick("ar"), knowledge: a.knowledge }
   const lead = content.en.title ? content.en : content.ar
   return {
     article_key: a.key,

@@ -16,7 +16,8 @@ function compile(file, imports = {}) {
   }, module, module.exports)
   return module.exports
 }
-const model = compile("lib/article-model.ts")
+const knowledge = compile("lib/knowledge.ts")
+const model = compile("lib/article-model.ts", { "@/lib/knowledge": knowledge })
 const brands = ["porsche", "bentley", "rolls-royce", "lamborghini", "mercedes-benz", "audi", "lotus", "mclaren", "aston-martin", "ferrari", "maserati", "bugatti", "chevrolet-corvette", "gmc", "range-rover"]
 const services = ["mechanical-repair", "diagnostics", "bodywork", "painting", "online-programming", "offline-programming"]
 const page = (slug, visible = true, noindex = false) => ({ slug, visible, seo: { noindex } })

@@ -7,6 +7,8 @@
  * title/excerpt/body columns as English-only, never as Arabic.
  */
 
+import { emptyKnowledge, knowledgeFrom, knowledgeIssues, type ArticleKnowledge } from "@/lib/knowledge"
+
 export type ArticleLang = "en" | "ar"
 export type ArticleStatus = "draft" | "published"
 export type ArticleWorkflow = "brief" | "draft" | "in_review" | "approved"
@@ -68,6 +70,7 @@ export interface Article {
   coverIllustrative: boolean
   content: Record<ArticleLang, LocaleCopy>
   sources: ArticleSource[]
+  knowledge: ArticleKnowledge
   brief: ArticleBrief | null
   reviewedBy: string | null
   reviewedAt: string | null
@@ -170,6 +173,7 @@ export function rowToArticle(row: Record<string, unknown>): Article {
     coverIllustrative: row.cover_illustrative === true,
     content: { en, ar: legacy ? emptyCopy() : copyFrom(content.ar) },
     sources: sourcesFrom(row.sources),
+    knowledge: knowledgeFrom(content.knowledge),
     brief: briefFrom(row.brief),
     reviewedBy: str(row.reviewed_by) || null,
     reviewedAt: str(row.reviewed_at) || null,
@@ -214,6 +218,7 @@ export function publishIssues(a: Article): string[] {
   if (en.length && ar.length) issues.push(`At least one complete locale is required. English: ${en.join(", ")}. Arabic: ${ar.join(", ")}.`)
   if (a.brandSlug && a.sources.length === 0) issues.push("Brand articles need at least one cited source.")
   for (const s of a.sources) if (!/^https:\/\//.test(s.url)) issues.push(`Source "${s.title || s.url}" needs an https URL.`)
+  issues.push(...knowledgeIssues(a))
   if (a.coverUrl) {
     for (const l of ["en", "ar"] as const) {
       if (localeIssues(a.content[l]).length === 0 && !a.content[l].coverAlt.trim()) issues.push(`Cover image needs ${l.toUpperCase()} alt text.`)
@@ -237,7 +242,7 @@ export function articleToRow(a: Article): Record<string, unknown> {
     related_keys: a.relatedKeys,
     cover_url: a.coverUrl,
     cover_illustrative: a.coverIllustrative,
-    content: { en: a.content.en, ar: a.content.ar },
+    content: { en: a.content.en, ar: a.content.ar, knowledge: a.knowledge },
     sources: a.sources,
     brief: a.brief,
     reviewed_by: a.reviewedBy,
@@ -346,6 +351,7 @@ export function briefToRow(m: MatrixArticle, siblings: string[]): Record<string,
     coverIllustrative: false,
     content: { en: { ...emptyCopy(), title: m.title.en }, ar: { ...emptyCopy(), title: m.title.ar } },
     sources: sourcesFrom(m.sources),
+    knowledge: emptyKnowledge(),
     brief: {
       searchIntent: m.search_intent ?? { en: "", ar: "" },
       modelScope: m.model_scope ?? "",
@@ -433,6 +439,7 @@ export function editorialToArticle(
     sources: e.sources
       .filter((s) => /^https:\/\//.test(s.url))
       .map((s) => ({ title: s.title, url: s.url, supports: s.note ?? "", verifiedOn: e.reviewedAt ?? "" })),
+    knowledge: base?.knowledge ?? emptyKnowledge(),
     brief: base?.brief ?? null,
     reviewedBy: null,
     reviewedAt: null,

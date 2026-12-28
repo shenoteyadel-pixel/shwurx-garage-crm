@@ -1,0 +1,224 @@
+import "server-only"
+import { createServiceClient } from "@/lib/supabase/server"
+import { esc, sendEmail, shell } from "@/lib/email"
+
+const BUYER_ROLES = ["workshop_owner", "parts_manager", "service_advisor"]
+const SUPPLIER_ROLES = ["supplier_admin", "supplier_staff"]
+const CUSTOMER_ROLES = ["customer"]
+
+type Recipient = { userId: string; email: string }
+
+function siteUrl() {
+  const raw = process.env.NEXT_PUBLIC_SITE_URL || (process.env.RESEND_EMAIL_DOMAIN ? `https://${process.env.RESEND_EMAIL_DOMAIN}` : "")
+  return raw.replace(/\/$/, "")
+}
+
+function money(amount: number | string | null, currency: string) {
+  const n = Number(amount ?? 0)
+  return `${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`
+}
+
+function table(rows: [string, string][]) {
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:14px 0 4px">${rows
+    .filter(([, v]) => v)
+    .map(
+      ([k, v]) =>
+        `<tr><td style="padding:4px 12px 4px 0;color:#8b93a1;font-size:12px;text-transform:uppercase;letter-spacing:1px">${esc(k)}</td><td style="padding:4px 0;color:#ffffff;font-size:14px;font-weight:600">${esc(v)}</td></tr>`,
+    )
+    .join("")}</table>`
+}
+
+async function recipients(orgId: string | null, roles: string[], excludeUserId: string): Promise<Recipient[]> {
+  if (!orgId) return []
+  const admin = createServiceClient()
+  const { data } = await admin.from("pn_memberships").select("user_id, role").eq("org_id", orgId).in("role", roles)
+  const ids = [...new Set((data ?? []).map((m) => m.user_id as string))].filter((id) => id !== excludeUserId).slice(0, 25)
+  const users = await Promise.all(ids.map((id) => admin.auth.admin.getUserById(id)))
+  return users.flatMap((u) => (u.data.user?.email ? [{ userId: u.data.user.id, email: u.data.user.email }] : []))
+}
+
+async function supplierOrg(supplierId: string) {
+  const { data } = await createServiceClient().from("pn_suppliers").select("org_id, name").eq("id", supplierId).maybeSingle()
+  return data as { org_id: string; name: string } | null
+}
+
+// Seeded test accounts use a domain with no mailbox; Resend's sink accepts the send without a bounce.
+const TEST_DOMAIN = "@pn-test.swurx.app"
+const TEST_SINK = "delivered@resend.dev"
+
+async function deliver(list: Recipient[], key: string, subject: string, html: string) {
+  const results = await Promise.all(
+    list.map((r) =>
+      sendEmail({
+        to: r.email.toLowerCase().endsWith(TEST_DOMAIN) ? TEST_SINK : r.email,
+        subject,
+        html,
+        idempotencyKey: `${key}-${r.userId}`.slice(0, 256),
+      }),
+    ),
+  )
+  const failed = results.filter((x) => !x.sent).length
+  if (failed) console.log(`[v0] trade alert "${subject}": ${failed}/${list.length} not sent`)
+}
+
+function vehicle(r: { make?: string | null; model?: string | null; model_year?: number | null }) {
+  return [r.make, r.model, r.model_year].filter(Boolean).join(" ")
+}
+
+export async function notifyQuoteSent(quoteId: string, actorUserId: string) {
+  try {
+    const admin = createServiceClient()
+    const { data: q } = await admin
+      .from("pn_market_quotes")
+      .select("id, version, request_id, line_id, supplier_id, brand, quality, unit_price, quantity, delivery_fee, currency, lead_time_days")
+      .eq("id", quoteId)
+      .maybeSingle()
+    if (!q) return
+    const [{ data: r }, { data: line }, sup] = await Promise.all([
+      admin.from("pn_market_requests").select("id, buyer_org_id, make, model, model_year").eq("id", q.request_id).maybeSingle(),
+      admin.from("pn_market_request_lines").select("description").eq("id", q.line_id).maybeSingle(),
+      supplierOrg(q.supplier_id),
+    ])
+    if (!r) return
+    const revised = q.version > 1
+    const to = await recipients(r.buyer_org_id, [...BUYER_ROLES, ...CUSTOMER_ROLES], actorUserId)
+    const part = line?.description ?? "a part"
+    const subject = `${revised ? "Updated quote" : "New quote"} for ${part} — ${vehicle(r)}`
+    const html = shell(
+      revised ? "A supplier updated their quote" : "You have a new quote",
+      `<p><strong>${esc(sup?.name ?? "A supplier")}</strong> ${revised ? "changed their quote" : "sent a quote"} for your ${esc(vehicle(r))} request.</p>
+       ${table([
+         ["Part", part],
+         ["Brand", `${q.brand} (${String(q.quality).replace(/_/g, " ")})`],
+         ["Price", `${money(q.unit_price, q.currency)} × ${q.quantity}`],
+         ["Delivery", money(q.delivery_fee, q.currency)],
+         ["Lead time", q.lead_time_days ? `${q.lead_time_days} day(s)` : "Same day"],
+       ])}
+       <p style="margin-top:14px">Compare all quotes and accept the best one to create a purchase order.</p>`,
+      { label: "Compare quotes", url: `${siteUrl()}/trade/requests/${r.id}` },
+      "You get this email because your business is on SWURX Trade.",
+    )
+    await deliver(to, `trade-quote-${q.id}-v${q.version}`, subject, html)
+  } catch (e) {
+    console.log("[v0] notifyQuoteSent failed:", (e as Error).message)
+  }
+}
+
+type OrderRow = {
+  id: string
+  po_number: string
+  status: string
+  version: number
+  buyer_org_id: string
+  customer_org_id: string | null
+  supplier_id: string
+  total: number
+  currency: string
+  shipment: { carrier?: string; trackingRef?: string } | null
+}
+
+async function loadOrder(orderId: string) {
+  const { data } = await createServiceClient()
+    .from("pn_market_orders")
+    .select("id, po_number, status, version, buyer_org_id, customer_org_id, supplier_id, total, currency, shipment")
+    .eq("id", orderId)
+    .maybeSingle()
+  return data as OrderRow | null
+}
+
+function orderLink(id: string) {
+  return { label: "Open the order", url: `${siteUrl()}/trade/orders/${id}` }
+}
+
+export async function notifyOrdersCreated(orderIds: string[], actorUserId: string) {
+  try {
+    for (const id of orderIds) {
+      const o = await loadOrder(id)
+      if (!o) continue
+      const sup = await supplierOrg(o.supplier_id)
+      const details = table([
+        ["PO number", o.po_number],
+        ["Total", money(o.total, o.currency)],
+      ])
+      const footnote = "You get this email because your business is on SWURX Trade."
+
+      if (o.status === "pending_customer_approval") {
+        const customers = await recipients(o.customer_org_id, CUSTOMER_ROLES, actorUserId)
+        await deliver(
+          customers,
+          `trade-order-${o.id}-approve`,
+          `Please approve parts order ${o.po_number}`,
+          shell(
+            "Your workshop needs your approval",
+            `<p>Your workshop picked parts from <strong>${esc(sup?.name ?? "a supplier")}</strong> for your car. Please review and approve the order so it can be placed.</p>${details}`,
+            orderLink(o.id),
+            footnote,
+          ),
+        )
+      }
+
+      const suppliers = await recipients(sup?.org_id ?? null, SUPPLIER_ROLES, actorUserId)
+      const waiting = o.status === "pending_customer_approval"
+      await deliver(
+        suppliers,
+        `trade-order-${o.id}-created`,
+        `${waiting ? "Quote accepted" : "New purchase order"} ${o.po_number}`,
+        shell(
+          waiting ? "Your quote was accepted" : "You have a new purchase order",
+          waiting
+            ? `<p>The buyer accepted your quote. The order is waiting for the vehicle owner's approval. We'll email you when it's placed.</p>${details}`
+            : `<p>The buyer accepted your quote and placed a purchase order. Please confirm it so they know it's on the way.</p>${details}`,
+          orderLink(o.id),
+          footnote,
+        ),
+      )
+    }
+  } catch (e) {
+    console.log("[v0] notifyOrdersCreated failed:", (e as Error).message)
+  }
+}
+
+const ORDER_COPY: Record<string, { title: string; body: string; to: ("buyer" | "supplier" | "customer")[] }> = {
+  customer_approve: { title: "Order approved and placed", body: "The vehicle owner approved this order. It's now placed.", to: ["buyer", "supplier"] },
+  customer_decline: { title: "Order declined by the vehicle owner", body: "The vehicle owner declined this order. The parts are open for quotes again.", to: ["buyer", "supplier"] },
+  confirm: { title: "Supplier confirmed your order", body: "The supplier confirmed this order and is preparing it.", to: ["buyer"] },
+  ship: { title: "Your parts are on the way", body: "The supplier shipped this order.", to: ["buyer"] },
+  receive: { title: "Buyer received the parts", body: "The buyer marked this order as delivered.", to: ["supplier"] },
+  complete: { title: "Order completed", body: "The buyer marked this order as completed.", to: ["supplier"] },
+  cancel: { title: "Order cancelled", body: "This order was cancelled. The parts are open for quotes again.", to: ["buyer", "supplier", "customer"] },
+}
+
+export async function notifyOrderAction(orderId: string, action: string, actorUserId: string) {
+  try {
+    const copy = ORDER_COPY[action]
+    if (!copy) return
+    const o = await loadOrder(orderId)
+    if (!o) return
+    const sup = await supplierOrg(o.supplier_id)
+    const groups = await Promise.all(
+      copy.to.map((side) =>
+        side === "buyer"
+          ? recipients(o.buyer_org_id, BUYER_ROLES, actorUserId)
+          : side === "supplier"
+            ? recipients(sup?.org_id ?? null, SUPPLIER_ROLES, actorUserId)
+            : recipients(o.customer_org_id, CUSTOMER_ROLES, actorUserId),
+      ),
+    )
+    const seen = new Set<string>()
+    const to = groups.flat().filter((r) => !seen.has(r.userId) && seen.add(r.userId))
+    const rows: [string, string][] = [
+      ["PO number", o.po_number],
+      ["Supplier", sup?.name ?? ""],
+      ["Total", money(o.total, o.currency)],
+    ]
+    if (action === "ship") rows.push(["Carrier", o.shipment?.carrier ?? ""], ["Tracking", o.shipment?.trackingRef ?? ""])
+    await deliver(
+      to,
+      `trade-order-${o.id}-v${o.version}-${action}`,
+      `${copy.title} — ${o.po_number}`,
+      shell(copy.title, `<p>${esc(copy.body)}</p>${table(rows)}`, orderLink(o.id), "You get this email because your business is on SWURX Trade."),
+    )
+  } catch (e) {
+    console.log("[v0] notifyOrderAction failed:", (e as Error).message)
+  }
+}

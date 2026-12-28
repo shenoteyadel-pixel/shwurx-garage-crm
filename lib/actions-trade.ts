@@ -2,7 +2,9 @@
 
 import { cookies } from "next/headers"
 import { revalidatePath } from "next/cache"
+import { after } from "next/server"
 import { z } from "zod"
+import { notifyOrderAction, notifyOrdersCreated, notifyQuoteSent } from "@/lib/trade/notify"
 import { createClient } from "@/lib/supabase/server"
 import { RateLimiter } from "@/lib/parts-network/security"
 import { getTradeActor, TRADE_ORG_COOKIE } from "@/lib/trade/live"
@@ -156,7 +158,10 @@ export async function submitTradeQuote(input: unknown): Promise<TradeResult> {
   const { data, error } = await ctx.supabase.rpc("pn_market_submit_quote", { p_line: lineId, p_q: q })
   if (error) return { ok: false, error: friendly(error.message) }
   refresh()
-  return { ok: true, message: (data as { revised: boolean }).revised ? "Quote updated." : "Quote sent." }
+  const result = data as { id: string; revised: boolean }
+  const actorId = ctx.actor.userId
+  after(() => notifyQuoteSent(result.id, actorId))
+  return { ok: true, message: result.revised ? "Quote updated." : "Quote sent." }
 }
 
 export async function withdrawTradeQuote(quoteId: string): Promise<TradeResult> {
@@ -178,6 +183,8 @@ export async function acceptTradeQuotes(requestId: string, quoteIds: string[]): 
   if (error) return { ok: false, error: friendly(error.message) }
   refresh()
   const orders = (data as string[]) ?? []
+  const actorId = ctx.actor.userId
+  after(() => notifyOrdersCreated(orders, actorId))
   return { ok: true, message: orders.length > 1 ? `${orders.length} purchase orders created.` : "Purchase order created.", data: { orders } }
 }
 
@@ -208,5 +215,7 @@ export async function tradeOrderAction(input: unknown): Promise<TradeResult> {
   const { error } = await ctx.supabase.rpc("pn_market_order_action", { p_order: v.orderId, p_action: v.action, p_version: v.version, p_payload: v.payload })
   if (error) return { ok: false, error: friendly(error.message) }
   refresh()
+  const actorId = ctx.actor.userId
+  after(() => notifyOrderAction(v.orderId, v.action, actorId))
   return { ok: true, message: "Order updated." }
 }

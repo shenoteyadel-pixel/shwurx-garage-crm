@@ -539,7 +539,7 @@ export function parseSubscriptionCsv(text: string): { rows: CsvRowResult[]; head
 export function csvTemplate(): string {
   return [
     CSV_COLUMNS.join(","),
-    "Vercel Pro,hosting,Vercel,team-swurx,https://swurxauto.com,https://vercel.com/account/billing,monthly,,20,USD,3.6725,0,false,2026-11-15,auto,true,Company Visa (last 4: 1234),IT,critical,",
+    "Vercel Pro,hosting,Vercel,team-swurx,https://swurxauto.com,https://vercel.com/account/billing,monthly,,20,USD,3.6725,0,false,2026-11-15,auto,true,Company Visa (last 4: 1234),email,IT,critical,",
   ].join("\n")
 }
 

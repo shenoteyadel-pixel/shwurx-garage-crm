@@ -22,7 +22,8 @@ const EXTRA_PART_BRANDS: { slug: string; name: LocalizedName; models: string[] }
 ]
 
 function extras(siteBrands: SiteBrand[]) {
-  const taken = new Set(siteBrands.map((b) => b.slug))
+  // Only visible site brands replace an extra; hiding a brand page must not remove it from parts requests.
+  const taken = new Set(siteBrands.filter((b) => b.visible).map((b) => b.slug))
   return EXTRA_PART_BRANDS.filter((b) => !taken.has(b.slug))
 }
 

@@ -97,6 +97,42 @@ export async function registerAccount(fd: FormData): Promise<Result<{ id: string
   }
 }
 
+const publicLimiter = new RateLimiter(5, 60 * 60_000)
+const PublicRegSchema = RegSchema.extend({ kind: z.enum(["garage", "supplier", "distributor"]) })
+
+/**
+ * Public business sign-up (no login). Only business kinds are accepted, the
+ * caller is rate limited by IP, and the record is always created as "pending"
+ * so nothing is activated until a SWURX administrator approves it.
+ */
+export async function registerBusinessPublic(fd: FormData): Promise<Result<{ id: string }>> {
+  try {
+    if (String(fd.get("website") ?? "").length > 0) return { ok: true, message: "Registration submitted.", data: { id: "-" } }
+    const { headers } = await import("next/headers")
+    const h = await headers()
+    const ip = (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || h.get("x-real-ip") || "unknown"
+    if (!publicLimiter.check(`public-reg:${ip}`).allowed) throw new MarketError("forbidden", "Too many registrations from this connection. Please try again later.")
+
+    const input = PublicRegSchema.parse(Object.fromEntries(["kind", "businessName", "contactName", "email", "phone", "city", "tradeLicence", "licenceExpiry", "brands"].map((k) => [k, fd.get(k) ?? undefined])))
+    if (!input.tradeLicence) throw new MarketError("invalid", "A trade licence number is required.")
+    if (!input.licenceExpiry) throw new MarketError("invalid", "The trade licence expiry date is required.")
+    let licenceDocument = null
+    const file = fd.get("licenceDocument")
+    if (file instanceof File && file.size > 0) {
+      if (file.size > MAX_DOC_BYTES) throw new MarketError("invalid", "The licence document must be under 5 MB.")
+      const buf = Buffer.from(await file.arrayBuffer())
+      const mime = sniff(buf)
+      if (!mime) throw new MarketError("invalid", "The licence document must be a PDF, JPG, PNG or WebP file.")
+      licenceDocument = { sha256: createHash("sha256").update(buf).digest("hex"), mime, bytes: buf.length }
+    }
+    const reg = await withLock("market:registration", () => submitRegistration({ ...input, licenceDocument }, "Public registration"))
+    refresh()
+    return { ok: true, message: "Registration submitted. A SWURX administrator will review it.", data: { id: reg.id } }
+  } catch (e) {
+    return fail(e)
+  }
+}
+
 export async function decideRegistrationAction(id: string, decision: "approved" | "rejected", note: string): Promise<Result> {
   let actor: NetworkActor | undefined
   try {

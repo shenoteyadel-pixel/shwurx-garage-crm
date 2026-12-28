@@ -13,6 +13,10 @@ export default async function JoinPage() {
         title="Join the network"
         sub="Customers, garages, suppliers and distributors register here. Business accounts need a valid trade licence and are activated only after a SWURX administrator approves them."
       />
+      <p className="text-sm text-muted-foreground">
+        Public sign-up link for businesses (no login needed):{" "}
+        <a href="/partners" className="font-medium text-primary underline-offset-4 hover:underline">/partners</a>
+      </p>
       <RegisterForm />
       {mine.length > 0 && (
         <section className="flex flex-col gap-2">

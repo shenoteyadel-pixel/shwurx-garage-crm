@@ -60,6 +60,9 @@ import {
   Activity,
   Umbrella,
   FlaskConical,
+  Store,
+  BadgeCheck,
+  MessageSquareWarning,
 } from "lucide-react"
 
 // Nav is grouped into labeled sections so every area — especially admin tools
@@ -131,6 +134,22 @@ const NAV_GROUPS = [
       { href: "/store", label: "Store Requests", icon: PackageCheck, anyOf: ["parts.view"] },
       { href: "/inventory", label: "Store / Inventory", icon: Warehouse, anyOf: ["parts.view"] },
       { href: "/suppliers", label: "Suppliers", icon: Truck, anyOf: ["parts.view"] },
+    ],
+  },
+  {
+    label: "Parts Marketplace",
+    items: [
+      { href: "/marketplace", label: "Marketplace Overview", icon: Store, anyOf: ["marketplace.view"] },
+      { href: "/marketplace/businesses", label: "Suppliers & Garages", icon: BadgeCheck, anyOf: ["marketplace.view"] },
+      { href: "/marketplace/requests", label: "Requests & Quotes", icon: Inbox, anyOf: ["marketplace.view"] },
+      { href: "/marketplace/orders", label: "Orders & Deliveries", icon: Truck, anyOf: ["marketplace.view"] },
+      { href: "/marketplace/passports", label: "Parts Passports", icon: ScanLine, anyOf: ["marketplace.view"] },
+      { href: "/marketplace/warranty", label: "Warranty & Claims", icon: ShieldCheck, anyOf: ["marketplace.view"] },
+      { href: "/marketplace/disputes", label: "Complaints & Disputes", icon: MessageSquareWarning, anyOf: ["marketplace.view"] },
+      { href: "/marketplace/finance", label: "Payments & Commissions", icon: Wallet, anyOf: ["marketplace.finance"] },
+      { href: "/marketplace/performance", label: "Supplier Performance", icon: Gauge, anyOf: ["marketplace.view"] },
+      { href: "/marketplace/reports", label: "Marketplace Reports", icon: BarChart3, anyOf: ["marketplace.finance", "reports.financial"] },
+      { href: "/marketplace/settings", label: "Marketplace Settings", icon: Settings, anyOf: ["marketplace.settings"] },
     ],
   },
   {

@@ -15,7 +15,7 @@ const STATUS_LABEL: Record<CountryStatus, string> = {
 
 const SERVICE_LABEL = { parts: "Parts", service: "Service", warranty: "Warranty" } as const
 
-export function RegionConfigForm({ config, save }: { config: RegionConfig; save: Save }) {
+export function RegionConfigForm({ config, version, disabled = false, save }: { config: RegionConfig; version: number; disabled?: boolean; save: Save }) {
   const [countries, setCountries] = useState(config.countries)
   const [currencies, setCurrencies] = useState<CurrencyCode[]>(config.currencies)
   const [languages, setLanguages] = useState<LanguageCode[]>(config.languages)
@@ -34,7 +34,7 @@ export function RegionConfigForm({ config, save }: { config: RegionConfig; save:
     setMsg(null)
     const fxRates = Object.fromEntries(Object.entries(fx).map(([k, v]) => [k, v.trim() ? Number(v) : null]))
     start(async () => {
-      const r = await save({ countries, currencies, languages, fxRates })
+      const r = await save({ countries, currencies, languages, fxRates, version })
       setMsg(r.ok ? { ok: true, text: r.message ?? "Saved." } : { ok: false, text: r.error ?? "Could not save." })
     })
   }
@@ -144,7 +144,7 @@ export function RegionConfigForm({ config, save }: { config: RegionConfig; save:
       </section>
 
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={pending} className="h-9 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-60">
+        <button type="submit" disabled={pending || disabled} className="h-9 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-60">
           {pending ? "Saving…" : "Save countries"}
         </button>
         {msg && <p role="status" className={msg.ok ? "text-sm text-muted-foreground" : "text-sm text-destructive"}>{msg.text}</p>}

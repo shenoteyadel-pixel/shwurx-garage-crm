@@ -39,7 +39,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function CoveragePage() {
   const lang = await getServerLocale()
   const t = T[lang]
-  const config = regionConfig()
+  const config = await regionConfig()
   const rows = COUNTRIES.map((info) => ({ info, a: countryAvailability(config, info.code) })).filter((r) => r.a?.acceptsEnquiries)
   const operational = rows.filter((r) => r.a?.confirmedDelivery)
   const enquiry = rows.filter((r) => !r.a?.confirmedDelivery)

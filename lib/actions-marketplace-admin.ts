@@ -12,7 +12,7 @@ import { MarketError, applyOrderAction, decideRegistration, verifyBrandAuthorisa
 import { applyMarketConfig } from "@/lib/parts-network/market/config"
 import { issueRefund, moveDispute, openDispute } from "@/lib/parts-network/market/admin-records"
 import { RegionConfigError, validateRegionConfig } from "@/lib/regions/config"
-import { regionConfig, setRegionConfig } from "@/lib/regions/store"
+import { regionConfig, saveRegionConfig } from "@/lib/regions/store"
 import type { Permission } from "@/lib/rbac/roles"
 import type { ClaimStage, NetworkActor } from "@/lib/parts-network/types"
 
@@ -222,11 +222,13 @@ export async function crmUpdateRegionConfig(raw: unknown): Promise<Result> {
   try {
     actor = await guard("marketplace.settings", "market.configure")
     const a = actor
-    await withLock("market:regions", () => {
-      const before = regionConfig()
-      const next = validateRegionConfig(raw, a.name)
+    const { version: rawVersion, ...input } = (raw && typeof raw === "object" ? raw : {}) as { version?: unknown }
+    const expectedVersion = z.number().int().min(0).parse(rawVersion)
+    await withLock("market:regions", async () => {
+      const before = await regionConfig()
+      const next = validateRegionConfig(input, a.name)
       const changed = Object.keys(next.countries).filter((code) => before.countries[code]?.status !== next.countries[code].status)
-      setRegionConfig(next)
+      await saveRegionConfig(next, expectedVersion, a)
       audit(a, "market.regions_updated", "regions", `${changed.map((c) => `${c}:${next.countries[c].status}`).join(", ") || "no status change"} · currencies ${next.currencies.join("/")} · languages ${next.languages.join("/")}`)
     })
     revalidatePath("/marketplace/regions")

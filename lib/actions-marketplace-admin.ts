@@ -11,6 +11,8 @@ import { transitionClaim } from "@/lib/parts-network/claims"
 import { MarketError, applyOrderAction, decideRegistration, verifyBrandAuthorisation } from "@/lib/parts-network/market/engine"
 import { applyMarketConfig } from "@/lib/parts-network/market/config"
 import { issueRefund, moveDispute, openDispute } from "@/lib/parts-network/market/admin-records"
+import { RegionConfigError, validateRegionConfig } from "@/lib/regions/config"
+import { regionConfig, setRegionConfig } from "@/lib/regions/store"
 import type { Permission } from "@/lib/rbac/roles"
 import type { ClaimStage, NetworkActor } from "@/lib/parts-network/types"
 
@@ -212,6 +214,27 @@ export async function crmIssueRefund(raw: unknown): Promise<Result> {
     return { ok: true, message: reused ? `${refund.id} was already recorded.` : `${refund.id} recorded for payout (AED ${refund.amount.toFixed(2)}).` }
   } catch (e) {
     return fail(e, actor, "refund")
+  }
+}
+
+export async function crmUpdateRegionConfig(raw: unknown): Promise<Result> {
+  let actor: NetworkActor | undefined
+  try {
+    actor = await guard("marketplace.settings", "market.configure")
+    const a = actor
+    await withLock("market:regions", () => {
+      const before = regionConfig()
+      const next = validateRegionConfig(raw, a.name)
+      const changed = Object.keys(next.countries).filter((code) => before.countries[code]?.status !== next.countries[code].status)
+      setRegionConfig(next)
+      audit(a, "market.regions_updated", "regions", `${changed.map((c) => `${c}:${next.countries[c].status}`).join(", ") || "no status change"} · currencies ${next.currencies.join("/")} · languages ${next.languages.join("/")}`)
+    })
+    revalidatePath("/marketplace/regions")
+    revalidatePath("/coverage")
+    return { ok: true, message: "Countries saved." }
+  } catch (e) {
+    if (e instanceof RegionConfigError) return { ok: false, error: e.message }
+    return fail(e, actor, "regions")
   }
 }
 

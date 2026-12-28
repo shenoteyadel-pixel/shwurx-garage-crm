@@ -1,7 +1,8 @@
 import "server-only"
 import { cookies } from "next/headers"
 import { requirePageAccess } from "@/lib/rbac/context"
-import { PERSONAS, ORGS, QUOTES, REQUESTS, SUPPLIERS, POLICIES, state } from "./demo-store"
+import { QUOTES, REQUESTS, POLICIES, state } from "./demo-store"
+import { allOrgs, allPersonas, allSuppliers } from "./market/store"
 import { authorize, claimResource, passportResource, quoteResource, transactionResource, visibleTo, type NetworkAction } from "./access"
 import type { NetworkActor } from "./types"
 
@@ -17,7 +18,8 @@ export async function requireNetworkActor(): Promise<{ actor: NetworkActor; staf
   const ctx = await requirePageAccess(["parts.view"], "Parts Network")
   const jar = await cookies()
   const pid = jar.get(PERSONA_COOKIE)?.value
-  const actor = PERSONAS.find((p) => p.userId === pid) ?? PERSONAS[1]
+  const personas = allPersonas()
+  const actor = personas.find((p) => p.userId === pid) ?? personas[1]
   return { actor, staffName: ctx.name, staffRole: ctx.role }
 }
 
@@ -32,6 +34,8 @@ export function denyAndLog(actor: NetworkActor, action: NetworkAction, target: s
 
 export function scopedData(actor: NetworkActor) {
   const s = state()
+  const ORGS = allOrgs()
+  const SUPPLIERS = allSuppliers()
   const requestOrg = new Map(REQUESTS.map((r) => [r.id, r.orgId]))
   const passportsById = new Map(s.passports.map((p) => [p.id, p]))
   const requests = REQUESTS.filter((r) => authorize(actor, "quote.view", { orgIds: [r.orgId, ...QUOTES.filter((q) => q.requestId === r.id).map((q) => SUPPLIERS.find((x) => x.id === q.supplierId)?.orgId ?? "")] }).ok)

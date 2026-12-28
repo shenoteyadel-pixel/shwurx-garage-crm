@@ -1,5 +1,6 @@
 import { requireNetworkActor, scopedData } from "@/lib/parts-network/server"
-import { state, SUPPLIERS } from "@/lib/parts-network/demo-store"
+import { state } from "@/lib/parts-network/demo-store"
+import { allSuppliers } from "@/lib/parts-network/market/store"
 import { AuditChain } from "@/lib/parts-network/security"
 import { authorize } from "@/lib/parts-network/access"
 import { paymentProvider, reconcile } from "@/lib/parts-network/integrations"
@@ -58,7 +59,7 @@ export default async function SecurityPage() {
               <tr><th className="px-3 py-2">Supplier</th><th className="px-3 py-2">Trade licence</th><th className="px-3 py-2">Expiry</th><th className="px-3 py-2">Brand authorisations</th></tr>
             </thead>
             <tbody>
-              {SUPPLIERS.map((sp) => (
+              {allSuppliers().map((sp) => (
                 <tr key={sp.id} className="border-t border-border">
                   <td className="px-3 py-2">{sp.name}</td>
                   <td className="px-3 py-2 capitalize">{sp.tradeLicence.status} · {sp.tradeLicence.number}</td>

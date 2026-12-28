@@ -15,21 +15,28 @@ export type NetworkAction =
   | "payout.approve"
   | "control_centre.view"
   | "audit.view"
+  | "request.create"
+  | "quote.accept"
+  | "order.view"
+  | "order.update"
+  | "inventory.manage"
+  | "install.record"
+  | "market.configure"
 
 const ROLE_ACTIONS: Record<NetworkRole, NetworkAction[]> = {
-  swurx_admin: ["quote.view", "passport.view", "passport.view_vin", "passport.view_price", "claim.view", "claim.update", "transaction.view", "weights.configure", "supplier.approve", "payout.approve", "control_centre.view", "audit.view"],
-  workshop_owner: ["quote.view", "passport.view", "passport.view_vin", "passport.view_price", "claim.view", "claim.create", "claim.update", "transaction.view", "weights.configure", "control_centre.view"],
-  service_advisor: ["quote.view", "passport.view", "passport.view_vin", "claim.view", "claim.create", "claim.update"],
-  parts_manager: ["quote.view", "passport.view", "passport.view_vin", "passport.view_price", "claim.view", "claim.create", "claim.update", "transaction.view"],
-  finance: ["passport.view", "passport.view_price", "claim.view", "transaction.view"],
-  technician: ["passport.view", "passport.view_vin", "claim.view", "claim.update"],
-  supplier_admin: ["quote.view", "quote.create", "claim.view", "claim.update", "transaction.view"],
-  supplier_staff: ["quote.view", "quote.create", "claim.view"],
-  customer: ["passport.view", "claim.view", "claim.create", "claim.update"],
+  swurx_admin: ["quote.view", "passport.view", "passport.view_vin", "passport.view_price", "claim.view", "claim.update", "transaction.view", "weights.configure", "supplier.approve", "payout.approve", "control_centre.view", "audit.view", "order.view", "order.update", "market.configure"],
+  workshop_owner: ["quote.view", "passport.view", "passport.view_vin", "passport.view_price", "claim.view", "claim.create", "claim.update", "transaction.view", "weights.configure", "control_centre.view", "request.create", "quote.accept", "order.view", "order.update", "install.record"],
+  service_advisor: ["quote.view", "passport.view", "passport.view_vin", "claim.view", "claim.create", "claim.update", "request.create", "order.view", "install.record"],
+  parts_manager: ["quote.view", "passport.view", "passport.view_vin", "passport.view_price", "claim.view", "claim.create", "claim.update", "transaction.view", "request.create", "quote.accept", "order.view", "order.update", "install.record"],
+  finance: ["passport.view", "passport.view_price", "claim.view", "transaction.view", "order.view"],
+  technician: ["passport.view", "passport.view_vin", "claim.view", "claim.update", "order.view", "install.record"],
+  supplier_admin: ["quote.view", "quote.create", "claim.view", "claim.update", "transaction.view", "order.view", "order.update", "inventory.manage"],
+  supplier_staff: ["quote.view", "quote.create", "claim.view", "order.view", "order.update", "inventory.manage"],
+  customer: ["passport.view", "claim.view", "claim.create", "claim.update", "request.create", "quote.accept", "order.view", "order.update"],
 }
 
 /** Actions that must be backed by a fresh MFA check. */
-export const MFA_REQUIRED: NetworkAction[] = ["weights.configure", "supplier.approve", "payout.approve", "passport.view_vin"]
+export const MFA_REQUIRED: NetworkAction[] = ["weights.configure", "supplier.approve", "payout.approve", "passport.view_vin", "market.configure"]
 
 export function roleCan(role: NetworkRole, action: NetworkAction): boolean {
   return ROLE_ACTIONS[role].includes(action)

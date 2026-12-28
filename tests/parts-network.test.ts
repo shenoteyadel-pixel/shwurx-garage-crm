@@ -74,7 +74,7 @@ test("duplicate claim detection flags same part serial", () => {
   const existing = s.claims[0]
   const passports = new Map(s.passports.map((p) => [p.id, p]))
   const pp = passports.get(existing.passportId)!
-  const dupes = findDuplicateClaims({ passportId: pp.id, serial: pp.serialOrBatch?.value ?? null, faultDescription: existing.faultDescription }, s.claims, passports)
+  const dupes = findDuplicateClaims({ passportId: pp.id, serial: pp.serialOrBatch?.value ?? null, faultDescription: existing.events[0]?.note ?? "" }, s.claims, passports)
   assert.ok(dupes.length > 0)
 })
 

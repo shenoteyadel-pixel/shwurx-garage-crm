@@ -2,7 +2,8 @@ import Link from "next/link"
 import QRCode from "qrcode"
 import { headers } from "next/headers"
 import { requireNetworkActor, scopedData, audit, denyAndLog } from "@/lib/parts-network/server"
-import { state, SUPPLIERS } from "@/lib/parts-network/demo-store"
+import { state } from "@/lib/parts-network/demo-store"
+import { allSuppliers } from "@/lib/parts-network/market/store"
 import { authorize, passportResource } from "@/lib/parts-network/access"
 import { maskVin, signDocumentUrl } from "@/lib/parts-network/security"
 import { assessAuthenticity, AUTHENTICITY_LABELS } from "@/lib/parts-network/authenticity"
@@ -37,7 +38,7 @@ export default async function PassportDetail({ params }: { params: Promise<{ id:
   const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`
   const publicUrl = `${origin}/passport/${p.publicToken}`
   const qr = await QRCode.toDataURL(publicUrl, { margin: 1, width: 180 })
-  const supplier = SUPPLIERS.find((x) => x.id === p.supplierId)
+  const supplier = allSuppliers().find((x) => x.id === p.supplierId)
   if (!supplier) return <Denied what="this passport" />
   const serialVerified = p.serialOrBatch?.source.kind === "manufacturer_verified"
   const tx = s.transactions.find((t) => t.jobCardId === p.jobCardId && t.supplierId === p.supplierId)

@@ -1,7 +1,8 @@
 import { AppShell } from "@/components/app-shell"
 import { getShellUser } from "@/lib/shell-user"
 import { requireNetworkActor } from "@/lib/parts-network/server"
-import { PERSONAS, ORGS } from "@/lib/parts-network/demo-store"
+import { allOrgs, allPersonas, supplierForOrg } from "@/lib/parts-network/market/store"
+import { unreadCount } from "@/lib/parts-network/market/views"
 import { NetworkNav } from "@/components/parts-network/network-nav"
 import { PersonaSwitcher } from "@/components/parts-network/persona-switcher"
 
@@ -15,7 +16,8 @@ export const metadata = {
 export default async function PartsNetworkLayout({ children }: { children: React.ReactNode }) {
   const { actor } = await requireNetworkActor()
   const shellUser = await getShellUser()
-  const personas = PERSONAS.map((p) => ({ id: p.userId, label: `${p.name} — ${ORGS.find((o) => o.id === p.orgId)?.name ?? p.orgId}`, mfa: p.mfaVerified }))
+  const orgs = allOrgs()
+  const personas = allPersonas().map((p) => ({ id: p.userId, label: `${p.name} — ${orgs.find((o) => o.id === p.orgId)?.name ?? p.orgId}`, mfa: p.mfaVerified }))
   return (
     <AppShell user={shellUser}>
       <div className="mx-auto flex max-w-6xl flex-col gap-5">
@@ -25,7 +27,13 @@ export default async function PartsNetworkLayout({ children }: { children: React
           </p>
           <PersonaSwitcher personas={personas} current={actor.userId} />
         </div>
-        <NetworkNav />
+        <NetworkNav
+          unread={unreadCount(actor)}
+          hide={[
+            ...(actor.role === "swurx_admin" ? [] : ["/parts-network/admin"]),
+            ...(supplierForOrg(actor.orgId) ? [] : ["/parts-network/inventory"]),
+          ]}
+        />
         {children}
       </div>
     </AppShell>

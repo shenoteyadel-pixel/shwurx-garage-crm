@@ -4,6 +4,26 @@ import { convert } from "../lib/tools/units"
 import { readTyreSize } from "../lib/tools/tyre"
 import { TOOLS, liveTool } from "../lib/tools/catalog"
 import { decodeVinOffline } from "../lib/vin-wmi"
+import { normalizeDocument } from "../lib/website/normalize"
+import { seedDocument, TOOLS_NAV_SEED } from "../lib/website/seed"
+
+test("Tools menu link is added once to saved menus, then the owner's choice sticks", () => {
+  const old = seedDocument()
+  old.nav.header = old.nav.header.filter((l) => l.href !== "/tools")
+  old.nav.footer = old.nav.footer.filter((l) => l.href !== "/tools")
+  old.appliedSeeds = old.appliedSeeds.filter((s) => s !== TOOLS_NAV_SEED)
+
+  const migrated = normalizeDocument(structuredClone(old))
+  const headerHrefs = migrated.nav.header.map((l) => l.href)
+  assert.equal(headerHrefs.indexOf("/tools") + 1, headerHrefs.indexOf("/contact"))
+  assert.equal(migrated.nav.footer.filter((l) => l.href === "/tools").length, 1)
+  assert.ok(migrated.appliedSeeds.includes(TOOLS_NAV_SEED))
+
+  const removedByOwner = structuredClone(migrated)
+  removedByOwner.nav.header = removedByOwner.nav.header.filter((l) => l.href !== "/tools")
+  const again = normalizeDocument(removedByOwner)
+  assert.ok(!again.nav.header.some((l) => l.href === "/tools"))
+})
 
 const near = (a: number | null, b: number, eps = 0.01) => assert.ok(a != null && Math.abs(a - b) < eps, `${a} ≈ ${b}`)
 

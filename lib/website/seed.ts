@@ -148,6 +148,10 @@ export function brandHeroMedia(): MediaAsset[] {
 export const TEAM_NAV_HEADER = { id: "nav-team", label: t("Team", "فريقنا"), href: "/team", visible: true }
 export const TEAM_NAV_FOOTER = { id: "ft-team", label: t("Our team", "فريق العمل"), href: "/team", visible: true }
 
+export const TOOLS_NAV_SEED = "tools-nav-v1"
+export const TOOLS_NAV_HEADER = { id: "nav-tools", label: t("Tools", "الأدوات"), href: "/tools", visible: true }
+export const TOOLS_NAV_FOOTER = { id: "ft-tools", label: t("Free tools", "أدوات مجانية"), href: "/tools", visible: true }
+
 /** Empty, hidden draft slot. Holds no identity until the owner fills it in. */
 export function blankTeamMember(id: string, sortOrder: number): TeamMember {
   return {
@@ -264,12 +268,14 @@ export function seedDocument(): WebsiteDocument {
         { id: "nav-about", label: t("About", "من نحن"), href: "/about", visible: true },
         TEAM_NAV_HEADER,
         { id: "nav-blog", label: t("Blog", "المدونة"), href: "/blog", visible: true },
+        TOOLS_NAV_HEADER,
         { id: "nav-contact", label: t("Contact", "تواصل معنا"), href: "/contact", visible: true },
       ],
       footer: [
         { id: "ft-brands", label: t("All brands", "جميع العلامات"), href: "/brands", visible: true },
         { id: "ft-services", label: t("All services", "جميع الخدمات"), href: "/services", visible: true },
         TEAM_NAV_FOOTER,
+        TOOLS_NAV_FOOTER,
         { id: "ft-contact", label: t("Contact", "تواصل معنا"), href: "/contact", visible: true },
         { id: "ft-privacy", label: t("Privacy", "الخصوصية"), href: "/privacy", visible: true },
       ],
@@ -420,6 +426,6 @@ export function seedDocument(): WebsiteDocument {
     analytics: structuredClone(DEFAULT_ANALYTICS),
     strings: { en: {}, ar: {} },
     images: {},
-    appliedSeeds: [ILLUSTRATIVE_SEED, BRAND_HERO_SEED, IDENTITY_SEED, ADVANCED_SERVICES_SEED],
+    appliedSeeds: [ILLUSTRATIVE_SEED, BRAND_HERO_SEED, IDENTITY_SEED, ADVANCED_SERVICES_SEED, TOOLS_NAV_SEED],
   }
 }

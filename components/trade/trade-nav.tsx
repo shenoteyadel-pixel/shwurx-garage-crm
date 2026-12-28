@@ -11,6 +11,7 @@ export function TradeNav({ side }: { side: TradeSide }) {
     { href: "/trade", label: side === "supplier" ? "Inbox" : "Requests" },
     ...(side === "buyer" || side === "customer" ? [{ href: "/trade/requests/new", label: "New request" }] : []),
     { href: "/trade/orders", label: "Orders" },
+    { href: "/trade/settings/alerts", label: "Email alerts" },
   ]
   return (
     <nav aria-label="Trade" className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-4">

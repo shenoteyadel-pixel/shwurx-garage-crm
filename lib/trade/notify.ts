@@ -28,11 +28,17 @@ function table(rows: [string, string][]) {
     .join("")}</table>`
 }
 
-async function recipients(orgId: string | null, roles: string[], excludeUserId: string): Promise<Recipient[]> {
+export type AlertPref = "new_requests" | "quotes" | "orders" | "reminders"
+
+async function recipients(orgId: string | null, roles: string[], excludeUserId: string, pref: AlertPref): Promise<Recipient[]> {
   if (!orgId) return []
   const admin = createServiceClient()
   const { data } = await admin.from("pn_memberships").select("user_id, role").eq("org_id", orgId).in("role", roles)
-  const ids = [...new Set((data ?? []).map((m) => m.user_id as string))].filter((id) => id !== excludeUserId).slice(0, 25)
+  const candidates = [...new Set((data ?? []).map((m) => m.user_id as string))].filter((id) => id !== excludeUserId)
+  if (!candidates.length) return []
+  const { data: optedOut } = await admin.from("pn_market_alert_prefs").select("user_id").in("user_id", candidates).eq(pref, false)
+  const off = new Set((optedOut ?? []).map((p) => p.user_id as string))
+  const ids = candidates.filter((id) => !off.has(id)).slice(0, 25)
   const users = await Promise.all(ids.map((id) => admin.auth.admin.getUserById(id)))
   return users.flatMap((u) => (u.data.user?.email ? [{ userId: u.data.user.id, email: u.data.user.email }] : []))
 }
@@ -91,7 +97,7 @@ export async function notifyRequestMatched(requestId: string, actorUserId: strin
 
     for (const m of matches) {
       const sup = await supplierOrg(m.supplier_id)
-      const to = await recipients(sup?.org_id ?? null, SUPPLIER_ROLES, actorUserId)
+      const to = await recipients(sup?.org_id ?? null, SUPPLIER_ROLES, actorUserId, "new_requests")
       if (!to.length) continue
       const reasons = ((m.reasons as string[] | null) ?? []).join(" · ")
       const html = shell(
@@ -130,7 +136,7 @@ export async function notifyQuoteSent(quoteId: string, actorUserId: string) {
     ])
     if (!r) return
     const revised = q.version > 1
-    const to = await recipients(r.buyer_org_id, [...BUYER_ROLES, ...CUSTOMER_ROLES], actorUserId)
+    const to = await recipients(r.buyer_org_id, [...BUYER_ROLES, ...CUSTOMER_ROLES], actorUserId, "quotes")
     const part = line?.description ?? "a part"
     const subject = `${revised ? "Updated quote" : "New quote"} for ${part} — ${vehicle(r)}`
     const html = shell(
@@ -192,7 +198,7 @@ export async function notifyOrdersCreated(orderIds: string[], actorUserId: strin
       const footnote = "You get this email because your business is on SWURX Trade."
 
       if (o.status === "pending_customer_approval") {
-        const customers = await recipients(o.customer_org_id, CUSTOMER_ROLES, actorUserId)
+        const customers = await recipients(o.customer_org_id, CUSTOMER_ROLES, actorUserId, "orders")
         await deliver(
           customers,
           `trade-order-${o.id}-approve`,
@@ -206,7 +212,7 @@ export async function notifyOrdersCreated(orderIds: string[], actorUserId: strin
         )
       }
 
-      const suppliers = await recipients(sup?.org_id ?? null, SUPPLIER_ROLES, actorUserId)
+      const suppliers = await recipients(sup?.org_id ?? null, SUPPLIER_ROLES, actorUserId, "orders")
       const waiting = o.status === "pending_customer_approval"
       await deliver(
         suppliers,
@@ -247,10 +253,10 @@ export async function notifyOrderAction(orderId: string, action: string, actorUs
     const groups = await Promise.all(
       copy.to.map((side) =>
         side === "buyer"
-          ? recipients(o.buyer_org_id, BUYER_ROLES, actorUserId)
+          ? recipients(o.buyer_org_id, BUYER_ROLES, actorUserId, "orders")
           : side === "supplier"
-            ? recipients(sup?.org_id ?? null, SUPPLIER_ROLES, actorUserId)
-            : recipients(o.customer_org_id, CUSTOMER_ROLES, actorUserId),
+            ? recipients(sup?.org_id ?? null, SUPPLIER_ROLES, actorUserId, "orders")
+            : recipients(o.customer_org_id, CUSTOMER_ROLES, actorUserId, "orders"),
       ),
     )
     const seen = new Set<string>()
@@ -317,7 +323,7 @@ export async function sendQuoteClosingReminders() {
       if (!claimed?.length) continue
 
       const sup = await supplierOrg(supplierId)
-      const to = await recipients(sup?.org_id ?? null, SUPPLIER_ROLES, "")
+      const to = await recipients(sup?.org_id ?? null, SUPPLIER_ROLES, "", "reminders")
       if (!to.length) continue
       const html = shell(
         "Quotes close soon",
@@ -382,7 +388,7 @@ export async function sendBuyerQuotesReady() {
       .select("id")
     if (!claimed?.length) continue
 
-    const to = await recipients(r.buyer_org_id, BUYER_ROLES, "")
+    const to = await recipients(r.buyer_org_id, BUYER_ROLES, "", "reminders")
     if (!to.length) continue
 
     const suppliers = new Set(usable.map((q) => q.supplier_id as string)).size
@@ -463,7 +469,7 @@ export async function sendBuyerQuotesExpiring() {
       .select("id")
     if (!claimed?.length) continue
 
-    const to = await recipients(r.buyer_org_id, BUYER_ROLES, "")
+    const to = await recipients(r.buyer_org_id, BUYER_ROLES, "", "reminders")
     if (!to.length) continue
 
     const first = soon.reduce((min, q) => Math.min(min, new Date(q.valid_until as string).getTime()), Infinity)

@@ -26,6 +26,12 @@ export default function LoginPage() {
       setLoading(false)
       return
     }
+    const next = new URLSearchParams(window.location.search).get("next")
+    if (next === "/trade" || next?.startsWith("/trade/")) {
+      router.push(next)
+      router.refresh()
+      return
+    }
     await recordStaffLogin().catch(() => {})
     router.push("/crm")
     router.refresh()

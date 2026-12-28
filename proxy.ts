@@ -148,7 +148,7 @@ export async function proxy(request: NextRequest) {
       // Public visitors who follow a marketplace link land on the public marketplace, not the staff login.
       const marketplaceEntry = ["/marketplace", "/parts-network"].some((p) => path === p || path.startsWith(p + "/"))
       url.pathname = marketplaceEntry ? "/spare-parts" : "/auth/login"
-      url.search = ""
+      url.search = path === "/trade" || path.startsWith("/trade/") ? `?next=${encodeURIComponent(path)}` : ""
       if (marketplaceEntry) url.hash = "portals"
       return NextResponse.redirect(url)
     }

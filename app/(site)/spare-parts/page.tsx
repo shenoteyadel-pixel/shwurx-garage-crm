@@ -4,6 +4,7 @@ import { ShieldCheck } from "lucide-react"
 import { buildMetadata, localePath, pick, siteContext } from "@/lib/website/render"
 import { PartsRequestForm } from "@/components/site/parts-request-form"
 import { ContactActions } from "@/components/site/contact-actions"
+import { MarketplacePortals } from "@/components/site/marketplace-portals"
 
 const QUALITY = {
   en: [
@@ -36,10 +37,12 @@ export default async function PartsPage() {
     : "VIN:\nOEM part number (if known):\nQuality wanted (Genuine / OE / Aftermarket / Used):\nPart needed:"
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 md:py-16 lg:grid-cols-5 lg:px-8">
+    <>
+    <MarketplacePortals lang={lang} localize={(href) => localePath(lang, href)} />
+    <div id="request" className="mx-auto grid max-w-6xl scroll-mt-20 gap-10 px-4 py-12 md:py-16 lg:grid-cols-5 lg:px-8">
       <div className="flex flex-col gap-8 lg:col-span-2">
         <header>
-          <h1 className="text-balance text-3xl font-bold tracking-tight md:text-5xl">{pick(page.title, lang)}</h1>
+          <h2 className="text-balance text-2xl font-bold tracking-tight md:text-4xl">{pick(page.title, lang)}</h2>
           <p className="mt-4 text-pretty text-base leading-relaxed text-muted-foreground">{pick(page.intro, lang)}</p>
         </header>
 
@@ -91,5 +94,6 @@ export default async function PartsPage() {
         )}
       </div>
     </div>
+    </>
   )
 }

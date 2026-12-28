@@ -336,3 +336,80 @@ export async function sendQuoteClosingReminders() {
   }
   return { requests: requests?.length ?? 0, reminded }
 }
+
+const BUYER_READY_LOOKBACK_HOURS = 48
+
+export async function sendBuyerQuotesReady() {
+  const admin = createServiceClient()
+  const now = new Date()
+  const since = new Date(now.getTime() - BUYER_READY_LOOKBACK_HOURS * 3600_000)
+  const { data: requests, error } = await admin
+    .from("pn_market_requests")
+    .select("id, buyer_org_id, created_by, make, model, model_year, currency, closes_at")
+    .in("status", ["open", "partially_awarded"])
+    .is("buyer_reminded_at", null)
+    .gt("closes_at", since.toISOString())
+    .limit(200)
+  if (error) throw new Error(error.message)
+
+  let notified = 0
+  for (const r of requests ?? []) {
+    const [{ data: lines }, { data: matches }, { data: quotes }] = await Promise.all([
+      admin.from("pn_market_request_lines").select("id, description, awarded_quote_id").eq("request_id", r.id),
+      admin.from("pn_market_matches").select("supplier_id, declined_at").eq("request_id", r.id),
+      admin
+        .from("pn_market_quotes")
+        .select("line_id, supplier_id, unit_price, quantity")
+        .eq("request_id", r.id)
+        .eq("status", "active")
+        .gt("valid_until", now.toISOString()),
+    ])
+    const openLines = new Set((lines ?? []).filter((l) => !l.awarded_quote_id).map((l) => l.id as string))
+    const usable = (quotes ?? []).filter((q) => openLines.has(q.line_id as string))
+    if (!usable.length) continue
+
+    const closed = new Date(r.closes_at).getTime() <= now.getTime()
+    const quotedBy = new Set((quotes ?? []).map((q) => q.supplier_id as string))
+    const allReplied = (matches ?? []).every((m) => m.declined_at || quotedBy.has(m.supplier_id as string))
+    if (!closed && !allReplied) continue
+
+    // Claim first so overlapping cron runs never email the buyer twice.
+    const { data: claimed } = await admin
+      .from("pn_market_requests")
+      .update({ buyer_reminded_at: now.toISOString() })
+      .eq("id", r.id)
+      .is("buyer_reminded_at", null)
+      .select("id")
+    if (!claimed?.length) continue
+
+    const to = await recipients(r.buyer_org_id, BUYER_ROLES, "")
+    if (!to.length) continue
+
+    const suppliers = new Set(usable.map((q) => q.supplier_id as string)).size
+    const coveredLines = new Set(usable.map((q) => q.line_id as string)).size
+    const cheapest = new Map<string, number>()
+    for (const q of usable) {
+      const total = Number(q.unit_price) * Number(q.quantity)
+      const prev = cheapest.get(q.line_id as string)
+      if (prev === undefined || total < prev) cheapest.set(q.line_id as string, total)
+    }
+    const lowest = [...cheapest.values()].reduce((a, b) => a + b, 0)
+
+    const subject = `Your quotes are ready: ${vehicle(r)}`
+    const html = shell(
+      "Your quotes are ready",
+      `<p>${closed ? "Quoting has closed" : "Every matched supplier has replied"} on your <strong>${esc(vehicle(r))}</strong> request. Compare the quotes and pick the ones you want.</p>
+       ${table([
+         ["Quotes", `${usable.length} from ${suppliers} supplier${suppliers === 1 ? "" : "s"}`],
+         ["Parts covered", `${coveredLines} of ${openLines.size}`],
+         ["Lowest parts total", `${money(lowest, r.currency)} + delivery & VAT`],
+       ])}
+       <p style="margin-top:14px">Quotes stay valid for a limited time, so choose soon to lock in these prices.</p>`,
+      { label: "Compare quotes", url: `${siteUrl()}/trade/requests/${r.id}` },
+      "You get this email because your business raised this parts request on SWURX Trade.",
+    )
+    await deliver(to, `buyer-quotes-ready-${r.id}`, subject, html)
+    notified++
+  }
+  return { checked: requests?.length ?? 0, notified }
+}

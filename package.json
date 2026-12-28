@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "test": "node --import ./tests/helpers/server-only-shim.mjs --import tsx --experimental-test-module-mocks --test \"tests/*.test.ts\" \"tests/*.test.tsx\" \"tests/*.test.cjs\"",
     "backup": "node --env-file-if-exists=/vercel/share/.env.project scripts/backup-database.mjs",
     "restore": "node --env-file-if-exists=/vercel/share/.env.project scripts/restore-database.mjs"
   },

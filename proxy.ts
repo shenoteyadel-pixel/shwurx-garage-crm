@@ -30,6 +30,7 @@ function isPublicPath(path: string): boolean {
     "/api/webhooks", // inbound provider webhooks (Meta, Google Ads); each route verifies its own secret
     "/api/cron", // Vercel Cron + backup heartbeat; each route requires Bearer CRON_SECRET
     "/api/health", // uptime probe for external monitors; returns no data
+    "/api/marketplace/v1", // server-to-server marketplace API; every request needs an HMAC signature
     "/loyalty/join", // customer loyalty enrollment via opaque QR token; verified by mobile digits
     "/passport", // public parts passport via signed QR token; shows warranty info only
   ]

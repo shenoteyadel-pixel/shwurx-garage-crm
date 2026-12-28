@@ -543,12 +543,12 @@ export function MarkReadButton() {
 /* ───────────── Admin settings ───────────── */
 
 type Plan = { id: string; name: string; monthlyFee: number; commissionPct: number; maxActiveQuotes: number | null }
-export function MarketConfigForm({ config, suppliers }: { config: { commissionsEnabled: boolean; defaultCommissionPct: number; membershipsEnabled: boolean; quoteWindowHours: number; plans: Plan[]; supplierPlans: Record<string, string> }; suppliers: { id: string; name: string }[] }) {
+export function MarketConfigForm({ config, suppliers, save = updateMarketConfig }: { config: { commissionsEnabled: boolean; defaultCommissionPct: number; membershipsEnabled: boolean; quoteWindowHours: number; plans: Plan[]; supplierPlans: Record<string, string> }; suppliers: { id: string; name: string }[]; save?: (raw: unknown) => Promise<{ ok: boolean; message?: string; error?: string }> }) {
   const [c, setC] = useState(config)
   const { msg, pending, run } = useRun()
   const setPlan = (i: number, patch: Partial<Plan>) => setC({ ...c, plans: c.plans.map((p, j) => (j === i ? { ...p, ...patch } : p)) })
   return (
-    <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); run(() => updateMarketConfig(c)) }}>
+    <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); run(() => save(c)) }}>
       <div className="grid gap-3 md:grid-cols-2">
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={c.commissionsEnabled} onChange={(e) => setC({ ...c, commissionsEnabled: e.target.checked })} /> Charge commission on orders</label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={c.membershipsEnabled} onChange={(e) => setC({ ...c, membershipsEnabled: e.target.checked })} /> Supplier membership plans</label>

@@ -111,6 +111,7 @@ export type Permission =
   | "subscriptions.manage" | "subscriptions.approve" | "subscriptions.view_assigned" | "continuity.view"
   | "insurance.view" | "insurance.manage" | "insurance.approve"
   | "contracts.view" | "contracts.manage"
+  | "marketplace.view" | "marketplace.manage" | "marketplace.finance" | "marketplace.settings"
   | "users.manage" | "permissions.manage" | "settings.manage" | "audit.view"
 
 export interface PermGroup {
@@ -268,6 +269,15 @@ export const PERMISSION_CATALOG: PermGroup[] = [
     perms: [
       { key: "contracts.view", label: "View warranty and service contracts and their claims" },
       { key: "contracts.manage", label: "Create plans and contracts, send for signing, cancel" },
+    ],
+  },
+  {
+    group: "Parts Marketplace",
+    perms: [
+      { key: "marketplace.view", label: "View the Parts Marketplace control centre (suppliers, requests, orders, claims, reports)" },
+      { key: "marketplace.manage", label: "Approve businesses, verify brands, handle orders, claims and disputes" },
+      { key: "marketplace.finance", label: "See marketplace payments, issue refunds, view commissions and profitability" },
+      { key: "marketplace.settings", label: "Change commissions, memberships and marketplace settings" },
     ],
   },
   {

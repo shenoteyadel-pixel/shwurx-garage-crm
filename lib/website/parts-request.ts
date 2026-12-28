@@ -74,6 +74,43 @@ export function parseQuality(raw: unknown): PartQuality {
 
 /** Unambiguous alphabet: no 0/O, 1/I/L, so codes read cleanly over the phone. */
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+export const MAX_PART_ITEMS = 10
+export const MAX_PART_QTY = 99
+
+export type PartItem = { description: string; partNumber: string | null; quantity: number; quality: PartQuality }
+
+/**
+ * Parses the JSON list of requested parts. Rows with neither a description nor
+ * a part number are ignored; any other malformed row rejects the whole list.
+ */
+export function parsePartItems(raw: unknown): { ok: true; items: PartItem[] } | { ok: false; error: "invalid" | "too_many" } {
+  if (raw === undefined || raw === null || raw === "") return { ok: true, items: [] }
+  if (typeof raw !== "string" || raw.length > 20000) return { ok: false, error: "invalid" }
+  let list: unknown
+  try {
+    list = JSON.parse(raw)
+  } catch {
+    return { ok: false, error: "invalid" }
+  }
+  if (!Array.isArray(list)) return { ok: false, error: "invalid" }
+  if (list.length > MAX_PART_ITEMS) return { ok: false, error: "too_many" }
+  const items: PartItem[] = []
+  for (const row of list) {
+    if (!row || typeof row !== "object") return { ok: false, error: "invalid" }
+    const r = row as Record<string, unknown>
+    if (r.description !== undefined && typeof r.description !== "string") return { ok: false, error: "invalid" }
+    // eslint-disable-next-line no-control-regex
+    const description = String(r.description ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 300)
+    const pn = validatePartNumber(r.partNumber ?? null)
+    if (!pn.ok) return { ok: false, error: "invalid" }
+    if (!description && !pn.value) continue
+    const quantity = Number(r.quantity ?? 1)
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_PART_QTY) return { ok: false, error: "invalid" }
+    items.push({ description, partNumber: pn.value, quantity, quality: parseQuality(r.quality) })
+  }
+  return { ok: true, items }
+}
+
 export const TRACKING_CODE_RE = /^SW-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/
 
 export function newTrackingCode(): string {

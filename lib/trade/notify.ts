@@ -413,3 +413,77 @@ export async function sendBuyerQuotesReady() {
   }
   return { checked: requests?.length ?? 0, notified }
 }
+
+const EXPIRY_WINDOW_HOURS = 24
+
+export async function sendBuyerQuotesExpiring() {
+  const admin = createServiceClient()
+  const now = new Date()
+  const until = new Date(now.getTime() + EXPIRY_WINDOW_HOURS * 3600_000)
+  const { data: expiring, error } = await admin
+    .from("pn_market_quotes")
+    .select("request_id")
+    .eq("status", "active")
+    .gt("valid_until", now.toISOString())
+    .lte("valid_until", until.toISOString())
+    .limit(1000)
+  if (error) throw new Error(error.message)
+  const requestIds = [...new Set((expiring ?? []).map((q) => q.request_id as string))]
+  if (!requestIds.length) return { checked: 0, notified: 0 }
+
+  const { data: requests } = await admin
+    .from("pn_market_requests")
+    .select("id, buyer_org_id, make, model, model_year, currency")
+    .in("id", requestIds.slice(0, 200))
+    .in("status", ["open", "partially_awarded"])
+    .is("expiry_reminded_at", null)
+
+  let notified = 0
+  for (const r of requests ?? []) {
+    const [{ data: lines }, { data: quotes }] = await Promise.all([
+      admin.from("pn_market_request_lines").select("id, awarded_quote_id").eq("request_id", r.id),
+      admin
+        .from("pn_market_quotes")
+        .select("line_id, supplier_id, valid_until")
+        .eq("request_id", r.id)
+        .eq("status", "active")
+        .gt("valid_until", now.toISOString())
+        .lte("valid_until", until.toISOString()),
+    ])
+    const openLines = new Set((lines ?? []).filter((l) => !l.awarded_quote_id).map((l) => l.id as string))
+    const soon = (quotes ?? []).filter((q) => openLines.has(q.line_id as string))
+    if (!soon.length) continue
+
+    // Claim first so overlapping cron runs never email the buyer twice.
+    const { data: claimed } = await admin
+      .from("pn_market_requests")
+      .update({ expiry_reminded_at: now.toISOString() })
+      .eq("id", r.id)
+      .is("expiry_reminded_at", null)
+      .select("id")
+    if (!claimed?.length) continue
+
+    const to = await recipients(r.buyer_org_id, BUYER_ROLES, "")
+    if (!to.length) continue
+
+    const first = soon.reduce((min, q) => Math.min(min, new Date(q.valid_until as string).getTime()), Infinity)
+    const hoursLeft = Math.max(1, Math.round((first - now.getTime()) / 3600_000))
+    const suppliers = new Set(soon.map((q) => q.supplier_id as string)).size
+
+    const subject = `Quotes expire soon: ${vehicle(r)}`
+    const html = shell(
+      "Your quotes expire soon",
+      `<p>Some quotes on your <strong>${esc(vehicle(r))}</strong> request stop being valid in about <strong>${hoursLeft} hour${hoursLeft === 1 ? "" : "s"}</strong>. After that the supplier must quote again and the price may change.</p>
+       ${table([
+         ["Expiring quotes", `${soon.length} from ${suppliers} supplier${suppliers === 1 ? "" : "s"}`],
+         ["Parts still open", String(openLines.size)],
+         ["First expiry", new Date(first).toUTCString().replace(" GMT", " UTC")],
+       ])}`,
+      { label: "Review quotes", url: `${siteUrl()}/trade/requests/${r.id}` },
+      "You get this email because your business raised this parts request on SWURX Trade.",
+    )
+    await deliver(to, `buyer-quotes-expiring-${r.id}`, subject, html)
+    notified++
+  }
+  return { checked: requests?.length ?? 0, notified }
+}

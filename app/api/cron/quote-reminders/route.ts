@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { isCronAuthorized } from "@/lib/cron-auth"
-import { sendBuyerQuotesReady, sendQuoteClosingReminders } from "@/lib/trade/notify"
+import { sendBuyerQuotesExpiring, sendBuyerQuotesReady, sendQuoteClosingReminders } from "@/lib/trade/notify"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 120
@@ -12,7 +12,8 @@ export async function GET(req: NextRequest) {
   try {
     const suppliers = await sendQuoteClosingReminders()
     const buyers = await sendBuyerQuotesReady()
-    return NextResponse.json({ ok: true, suppliers, buyers })
+    const expiring = await sendBuyerQuotesExpiring()
+    return NextResponse.json({ ok: true, suppliers, buyers, expiring })
   } catch (e) {
     console.log("[v0] quote-reminders cron failed:", (e as Error).message)
     return NextResponse.json({ ok: false, error: "Reminder run failed" }, { status: 500 })

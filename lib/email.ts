@@ -19,12 +19,13 @@ export async function sendEmail(opts: {
   subject: string
   html: string
   idempotencyKey?: string
+  headers?: Record<string, string>
 }): Promise<SendResult> {
   if (!resend) {
     return { sent: false, error: "email_not_configured" }
   }
   const { error } = await resend.emails.send(
-    { from: FROM, to: [opts.to], subject: opts.subject, html: opts.html },
+    { from: FROM, to: [opts.to], subject: opts.subject, html: opts.html, ...(opts.headers ? { headers: opts.headers } : {}) },
     opts.idempotencyKey ? { idempotencyKey: opts.idempotencyKey } : undefined,
   )
   if (error) {

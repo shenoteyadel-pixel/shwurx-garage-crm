@@ -1,12 +1,13 @@
 import "server-only"
 import { createServiceClient } from "@/lib/supabase/server"
 import { esc, sendEmail, shell } from "@/lib/email"
+import { unsubscribeToken } from "@/lib/trade/unsubscribe"
 
 const BUYER_ROLES = ["workshop_owner", "parts_manager", "service_advisor"]
 const SUPPLIER_ROLES = ["supplier_admin", "supplier_staff"]
 const CUSTOMER_ROLES = ["customer"]
 
-type Recipient = { userId: string; email: string }
+type Recipient = { userId: string; email: string; pref: AlertPref }
 
 function siteUrl() {
   const raw = process.env.NEXT_PUBLIC_SITE_URL || (process.env.RESEND_EMAIL_DOMAIN ? `https://${process.env.RESEND_EMAIL_DOMAIN}` : "")
@@ -40,7 +41,7 @@ async function recipients(orgId: string | null, roles: string[], excludeUserId: 
   const off = new Set((optedOut ?? []).map((p) => p.user_id as string))
   const ids = candidates.filter((id) => !off.has(id)).slice(0, 25)
   const users = await Promise.all(ids.map((id) => admin.auth.admin.getUserById(id)))
-  return users.flatMap((u) => (u.data.user?.email ? [{ userId: u.data.user.id, email: u.data.user.email }] : []))
+  return users.flatMap((u) => (u.data.user?.email ? [{ userId: u.data.user.id, email: u.data.user.email, pref }] : []))
 }
 
 async function supplierOrg(supplierId: string) {
@@ -52,16 +53,42 @@ async function supplierOrg(supplierId: string) {
 const TEST_DOMAIN = "@pn-test.swurx.app"
 const TEST_SINK = "delivered@resend.dev"
 
+const UNSUB_LABEL: Record<AlertPref, string> = {
+  new_requests: "new request",
+  quotes: "quote",
+  orders: "order",
+  reminders: "reminder",
+}
+
+function withUnsubscribe(html: string, r: Recipient) {
+  const token = unsubscribeToken(r.userId, r.pref)
+  if (!token) return { html, headers: undefined }
+  const base = siteUrl()
+  const pageUrl = `${base}/unsubscribe?t=${token}`
+  const footer = `<p style="margin:10px 0 0;font-size:11px;color:#6b7280;text-align:center">
+    <a href="${pageUrl}" style="color:#9ca3af;text-decoration:underline">Unsubscribe from ${UNSUB_LABEL[r.pref]} emails</a>
+    &nbsp;·&nbsp;<a href="${base}/trade/settings/alerts" style="color:#9ca3af;text-decoration:underline">Manage email alerts</a></p>`
+  return {
+    html: html.replace("</td></tr></table></body>", `${footer}</td></tr></table></body>`),
+    headers: {
+      "List-Unsubscribe": `<${base}/api/unsubscribe?t=${token}>`,
+      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    },
+  }
+}
+
 async function deliver(list: Recipient[], key: string, subject: string, html: string) {
   const results = await Promise.all(
-    list.map((r) =>
-      sendEmail({
+    list.map((r) => {
+      const personal = withUnsubscribe(html, r)
+      return sendEmail({
         to: r.email.toLowerCase().endsWith(TEST_DOMAIN) ? TEST_SINK : r.email,
         subject,
-        html,
+        html: personal.html,
+        headers: personal.headers,
         idempotencyKey: `${key}-${r.userId}`.slice(0, 256),
-      }),
-    ),
+      })
+    }),
   )
   const failed = results.filter((x) => !x.sent).length
   if (failed) console.log(`[v0] trade alert "${subject}": ${failed}/${list.length} not sent`)

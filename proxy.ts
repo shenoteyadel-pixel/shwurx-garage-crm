@@ -33,6 +33,8 @@ function isPublicPath(path: string): boolean {
     "/api/marketplace/v1", // server-to-server marketplace API; every request needs an HMAC signature
     "/loyalty/join", // customer loyalty enrollment via opaque QR token; verified by mobile digits
     "/passport", // public parts passport via signed QR token; shows warranty info only
+    "/unsubscribe", // alert email unsubscribe page; HMAC-signed token, confirm click required
+    "/api/unsubscribe", // RFC 8058 one-click unsubscribe POST; HMAC-signed token
   ]
   for (const prefix of tokenizedPrefixes) {
     if (path === prefix || path.startsWith(prefix + "/")) return true
@@ -148,7 +150,7 @@ export async function proxy(request: NextRequest) {
       // Public visitors who follow a marketplace link land on the public marketplace, not the staff login.
       const marketplaceEntry = ["/marketplace", "/parts-network"].some((p) => path === p || path.startsWith(p + "/"))
       url.pathname = marketplaceEntry ? "/spare-parts" : "/auth/login"
-      url.search = ""
+      url.search = path === "/trade" || path.startsWith("/trade/") ? `?next=${encodeURIComponent(path)}` : ""
       if (marketplaceEntry) url.hash = "portals"
       return NextResponse.redirect(url)
     }

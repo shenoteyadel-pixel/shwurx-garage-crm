@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useEffect, useId, useRef, useState } from "react"
-import { Camera, CheckCircle2, Loader2, X } from "lucide-react"
+import { Camera, CheckCircle2, Loader2, Plus, Trash2, X } from "lucide-react"
 import { emitConversion, track } from "@/lib/site-track"
 import { cleanYearInput, validatePhone, validateVehicleYear } from "@/lib/website/intake-validate"
 
@@ -10,6 +10,8 @@ const MAX_PHOTOS = 5
 const MAX_BYTES = 5 * 1024 * 1024
 const MAX_EDGE = 2000
 const ACCEPT = "image/jpeg,image/png,image/webp,image/heic,image/heif"
+const MAX_ITEMS = 10
+const QUALITIES = ["any", "genuine", "oe", "aftermarket", "used"] as const
 
 export interface PartsRequestFormProps {
   lang: "en" | "ar"
@@ -35,7 +37,15 @@ const MSG = {
     vinHint: "Found on the registration card (Mulkiya) or the windscreen.",
     partNumber: "Part number",
     quality: "Quality wanted",
-    details: "Which part do you need?",
+    parts: "Parts needed",
+    partsHint: "Add each part on its own line, up to 10 parts.",
+    part: "Part",
+    partDesc: "Part name or description",
+    partDescPh: "e.g. Front brake pads",
+    qty: "Quantity",
+    addPart: "Add another part",
+    removePart: "Remove part",
+    details: "Notes for our team",
     photos: "Photos of the part",
     photosHint: "Up to 5 photos, JPG, PNG or WebP.",
     addPhotos: "Add photos",
@@ -52,7 +62,9 @@ const MSG = {
       year: "Enter a model year from 2016 onwards.",
       vin: "Use 6 to 20 letters and numbers. A 17-character VIN never has I, O or Q.",
       partNumber: "Use letters, numbers, dots, dashes or slashes only.",
-      details: "Add a part number, a short description, or a photo.",
+      details: "Add at least one part, a short note, or a photo.",
+      qty: "Use a whole number from 1 to 99.",
+      items: "Please check the parts list.",
       tooMany: "You can add up to 5 photos.",
       tooLarge: "Each photo must be under 5 MB.",
       badType: "Only JPG, PNG or WebP photos are accepted.",
@@ -83,7 +95,15 @@ const MSG = {
     vinHint: "تجده في الملكية أو على الزجاج الأمامي.",
     partNumber: "رقم القطعة",
     quality: "الجودة المطلوبة",
-    details: "ما القطعة التي تحتاجها؟",
+    parts: "القطع المطلوبة",
+    partsHint: "أضف كل قطعة في سطر مستقل، حتى 10 قطع.",
+    part: "القطعة",
+    partDesc: "اسم القطعة أو وصفها",
+    partDescPh: "مثال: فحمات الفرامل الأمامية",
+    qty: "الكمية",
+    addPart: "أضف قطعة أخرى",
+    removePart: "إزالة القطعة",
+    details: "ملاحظات لفريقنا",
     photos: "صور القطعة",
     photosHint: "حتى 5 صور بصيغة JPG أو PNG أو WebP.",
     addPhotos: "أضف صوراً",
@@ -100,7 +120,9 @@ const MSG = {
       year: "أدخل سنة الطراز من 2016 فما بعد.",
       vin: "استخدم من 6 إلى 20 حرفاً ورقماً. رقم الشاصي المكون من 17 خانة لا يحتوي على I أو O أو Q.",
       partNumber: "استخدم الحروف والأرقام والنقاط والشرطات فقط.",
-      details: "أضف رقم القطعة أو وصفاً قصيراً أو صورة.",
+      details: "أضف قطعة واحدة على الأقل أو ملاحظة قصيرة أو صورة.",
+      qty: "استخدم رقماً صحيحاً من 1 إلى 99.",
+      items: "يرجى مراجعة قائمة القطع.",
       tooMany: "يمكنك إضافة 5 صور كحد أقصى.",
       tooLarge: "يجب أن يكون حجم كل صورة أقل من 5 ميغابايت.",
       badType: "نقبل الصور بصيغة JPG أو PNG أو WebP فقط.",
@@ -119,8 +141,13 @@ const MSG = {
   },
 } as const
 
-type Field = "name" | "phone" | "email" | "year" | "vin" | "partNumber" | "details" | "photos"
+type Field = "name" | "phone" | "email" | "year" | "vin" | "partNumber" | "details" | "photos" | "items"
 type Photo = { file: File; url: string }
+type Quality = (typeof QUALITIES)[number]
+type Item = { key: number; description: string; partNumber: string; quantity: string; quality: Quality }
+type ItemError = { partNumber?: string; quantity?: string }
+
+const blankItem = (key: number): Item => ({ key, description: "", partNumber: "", quantity: "1", quality: "any" })
 
 function newSubmissionId() {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -163,6 +190,21 @@ export function PartsRequestForm(p: PartsRequestFormProps) {
 
   const [brand, setBrand] = useState("")
   const [photos, setPhotos] = useState<Photo[]>([])
+  const [items, setItems] = useState<Item[]>(() => [blankItem(1)])
+  const nextItemKey = useRef(2)
+  const [itemErrors, setItemErrors] = useState<Record<number, ItemError>>({})
+
+  function updateItem(key: number, patch: Partial<Item>) {
+    setItems((cur) => cur.map((it) => (it.key === key ? { ...it, ...patch } : it)))
+  }
+  function addItem() {
+    if (items.length >= MAX_ITEMS) return
+    const key = nextItemKey.current++
+    setItems((cur) => (cur.length >= MAX_ITEMS ? cur : [...cur, blankItem(key)]))
+  }
+  function removeItem(key: number) {
+    setItems((cur) => (cur.length <= 1 ? cur : cur.filter((it) => it.key !== key)))
+  }
   const [processing, setProcessing] = useState(false)
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({})
   const [formError, setFormError] = useState<string | null>(null)
@@ -219,8 +261,25 @@ export function PartsRequestForm(p: PartsRequestFormProps) {
     const fd = new FormData(e.currentTarget)
     const v = (k: string) => String(fd.get(k) ?? "").trim()
     const vin = v("vin").toUpperCase().replace(/[\s-]/g, "")
-    const pn = v("partNumber").toUpperCase().replace(/\s+/g, " ")
     const email = v("email")
+
+    const rowErrors: Record<number, ItemError> = {}
+    const cleanItems = items
+      .map((it) => ({
+        key: it.key,
+        description: it.description.trim(),
+        partNumber: it.partNumber.trim().toUpperCase().replace(/\s+/g, " "),
+        quantity: Number(it.quantity),
+        quality: it.quality,
+      }))
+      .filter((it) => it.description || it.partNumber)
+    for (const it of cleanItems) {
+      const re: ItemError = {}
+      if (it.partNumber && !PN_RE.test(it.partNumber)) re.partNumber = m.e.partNumber
+      if (!Number.isInteger(it.quantity) || it.quantity < 1 || it.quantity > 99) re.quantity = m.e.qty
+      if (re.partNumber || re.quantity) rowErrors[it.key] = re
+    }
+    const pn = cleanItems.find((it) => it.partNumber)?.partNumber ?? ""
 
     const next: Partial<Record<Field, string>> = {}
     if (v("name").length < 2) next.name = m.e.required
@@ -228,14 +287,17 @@ export function PartsRequestForm(p: PartsRequestFormProps) {
     if (email && !/^[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}$/i.test(email)) next.email = m.e.email
     if (!validateVehicleYear(v("year")).ok) next.year = m.e.year
     if (vin && (!VIN_RE.test(vin) || (vin.length === 17 && /[IOQ]/.test(vin)))) next.vin = m.e.vin
-    if (pn && !PN_RE.test(pn)) next.partNumber = m.e.partNumber
-    if (!pn && v("details").length < 3 && photos.length === 0) next.details = m.e.details
+    if (Object.keys(rowErrors).length) next.items = m.e.items
+    if (cleanItems.length === 0 && v("details").length < 3 && photos.length === 0) next.details = m.e.details
     setErrors(next)
+    setItemErrors(rowErrors)
     setFormError(null)
     setNotice(null)
     if (Object.keys(next).length) {
       setFormError(m.e.summary)
-      document.getElementById(id(Object.keys(next)[0]))?.focus()
+      const firstRow = Object.keys(rowErrors)[0]
+      const target = next.items && firstRow ? id(`item-${firstRow}-${rowErrors[Number(firstRow)].partNumber ? "pn" : "qty"}`) : id(Object.keys(next)[0])
+      document.getElementById(target)?.focus()
       return
     }
     if (p.preview) {
@@ -256,7 +318,8 @@ export function PartsRequestForm(p: PartsRequestFormProps) {
     body.set("year", cleanYearInput(v("year")))
     body.set("vin", vin)
     body.set("partNumber", pn)
-    body.set("quality", v("quality"))
+    body.set("quality", cleanItems[0]?.quality ?? "any")
+    body.set("items", JSON.stringify(cleanItems.map(({ key: _key, ...rest }) => rest)))
     body.set("details", v("details"))
     body.set("submitPath", window.location.pathname)
     photos.forEach((x) => body.append("photos", x.file, x.file.name))
@@ -293,7 +356,7 @@ export function PartsRequestForm(p: PartsRequestFormProps) {
         if (json.fields.email) f.email = m.e.email
         if (json.fields.year) f.year = m.e.year
         if (json.fields.vin) f.vin = m.e.vin
-        if (json.fields.partNumber) f.partNumber = m.e.partNumber
+        if (json.fields.partNumber || json.fields.items) f.items = m.e.items
         if (json.fields.details || json.fields.brand) f.details = m.e.details
         if (json.fields.photos) f.photos = json.fields.photos === "too_many" ? m.e.tooMany : json.fields.photos === "bad_type" ? m.e.badType : m.e.tooLarge
         setErrors(f)
@@ -410,28 +473,102 @@ export function PartsRequestForm(p: PartsRequestFormProps) {
           <input id={id("year")} name="year" inputMode="numeric" maxLength={4} dir="ltr" placeholder="2019" className={`${input} text-start`} {...aria("year")} />
           {err("year")}
         </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={id("quality")} className={label}>{m.quality}</label>
-          <select id={id("quality")} name="quality" defaultValue="any" className={input}>
-            {(["any", "genuine", "oe", "aftermarket", "used"] as const).map((q) => (
-              <option key={q} value={q}>{m.q[q]}</option>
-            ))}
-          </select>
-        </div>
-
         <div className="flex flex-col gap-1.5 sm:col-span-2">
           <label htmlFor={id("vin")} className={label}>{m.vin} {opt}</label>
           <input id={id("vin")} name="vin" maxLength={24} dir="ltr" autoCapitalize="characters" autoCorrect="off" spellCheck={false} placeholder="WDD2050461A123456" className={`${input} text-start font-mono uppercase`} {...aria("vin", true)} />
           <p id={id("vin-hint")} className="text-sm text-muted-foreground">{m.vinHint}</p>
           {err("vin")}
         </div>
+        <fieldset className="flex flex-col gap-3 sm:col-span-2" aria-describedby={[id("items-hint"), errors.items && id("items-err")].filter(Boolean).join(" ")}>
+          <legend className={label}>{m.parts}</legend>
+          <p id={id("items-hint")} className="text-sm text-muted-foreground">{m.partsHint}</p>
+          <ol className="flex flex-col gap-3">
+            {items.map((it, index) => {
+              const re = itemErrors[it.key] ?? {}
+              const base = `item-${it.key}`
+              return (
+                <li key={it.key} className="flex flex-col gap-3 rounded-lg border border-border bg-background/40 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold">
+                      {m.part} {index + 1}
+                    </span>
+                    {items.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => removeItem(it.key)}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <Trash2 className="size-4" aria-hidden="true" />
+                        <span>
+                          {m.removePart}
+                          <span className="sr-only"> {index + 1}</span>
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor={id(`${base}-desc`)} className={label}>{m.partDesc}</label>
+                    <input id={id(`${base}-desc`)} value={it.description} onChange={(e) => updateItem(it.key, { description: e.target.value })} maxLength={200} dir="auto" placeholder={m.partDescPh} className={input} />
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor={id(`${base}-pn`)} className={label}>{m.partNumber} {opt}</label>
+                      <input
+                        id={id(`${base}-pn`)}
+                        value={it.partNumber}
+                        onChange={(e) => updateItem(it.key, { partNumber: e.target.value })}
+                        maxLength={40}
+                        dir="ltr"
+                        autoCapitalize="characters"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        className={`${input} text-start font-mono uppercase`}
+                        aria-invalid={re.partNumber ? true : undefined}
+                        aria-describedby={re.partNumber ? id(`${base}-pn-err`) : undefined}
+                      />
+                      {re.partNumber && <p id={id(`${base}-pn-err`)} className="text-sm text-destructive">{re.partNumber}</p>}
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor={id(`${base}-qty`)} className={label}>{m.qty}</label>
+                      <input
+                        id={id(`${base}-qty`)}
+                        value={it.quantity}
+                        onChange={(e) => updateItem(it.key, { quantity: e.target.value.replace(/\D/g, "").slice(0, 2) })}
+                        inputMode="numeric"
+                        dir="ltr"
+                        className={`${input} text-start`}
+                        aria-invalid={re.quantity ? true : undefined}
+                        aria-describedby={re.quantity ? id(`${base}-qty-err`) : undefined}
+                      />
+                      {re.quantity && <p id={id(`${base}-qty-err`)} className="text-sm text-destructive">{re.quantity}</p>}
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor={id(`${base}-q`)} className={label}>{m.quality}</label>
+                      <select id={id(`${base}-q`)} value={it.quality} onChange={(e) => updateItem(it.key, { quality: e.target.value as Quality })} className={input}>
+                        {QUALITIES.map((q) => (
+                          <option key={q} value={q}>{m.q[q]}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </li>
+              )
+            })}
+          </ol>
+          {items.length < MAX_ITEMS && (
+            <button
+              type="button"
+              onClick={addItem}
+              className="inline-flex h-11 items-center justify-center gap-2 self-start rounded-lg border border-border px-4 text-sm font-medium hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              {m.addPart}
+            </button>
+          )}
+          {err("items")}
+        </fieldset>
         <div className="flex flex-col gap-1.5 sm:col-span-2">
-          <label htmlFor={id("partNumber")} className={label}>{m.partNumber} {opt}</label>
-          <input id={id("partNumber")} name="partNumber" maxLength={40} dir="ltr" autoCapitalize="characters" autoCorrect="off" spellCheck={false} className={`${input} text-start font-mono uppercase`} {...aria("partNumber")} />
-          {err("partNumber")}
-        </div>
-        <div className="flex flex-col gap-1.5 sm:col-span-2">
-          <label htmlFor={id("details")} className={label}>{m.details}</label>
+          <label htmlFor={id("details")} className={label}>{m.details} {opt}</label>
           <textarea id={id("details")} name="details" rows={3} maxLength={1000} dir="auto" className={`${input} h-auto py-2`} {...aria("details")} />
           {err("details")}
         </div>

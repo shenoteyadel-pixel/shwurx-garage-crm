@@ -138,9 +138,10 @@ test("all visible marques and services are selectable; service must belong to br
   assert.equal(brands.length, 15)
   assert.equal(doc.services.filter((s) => s.visible).length, 6)
   for (const b of brands) assert.ok(resolveContactVehicle(doc, { brand: b.slug }).ok, b.slug)
-  const b = brands.find((x) => doc.services.some((s) => !x.serviceSlugs.includes(s.slug)))
+  const visibleServices = doc.services.filter((s) => s.visible)
+  const b = brands.find((x) => visibleServices.some((s) => !x.serviceSlugs.includes(s.slug)))
   if (b) {
-    const missing = doc.services.find((s) => !b.serviceSlugs.includes(s.slug))!
+    const missing = visibleServices.find((s) => !b.serviceSlugs.includes(s.slug))!
     assert.deepEqual(resolveContactVehicle(doc, { brand: b.slug, service: missing.slug }), { ok: false, fields: { service: "not_for_brand" } })
   }
 })

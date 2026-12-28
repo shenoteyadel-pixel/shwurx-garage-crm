@@ -18,6 +18,9 @@ import {
   TEAM_NAV_HEADER,
   TEAM_SCAFFOLD_SIZE,
   teamSlotId,
+  TOOLS_NAV_FOOTER,
+  TOOLS_NAV_HEADER,
+  TOOLS_NAV_SEED,
 } from "./seed"
 import { analyticsIssues, sanitizeAnalytics } from "./analytics"
 import { appointmentDefaults, APPOINTMENT_TYPES } from "./appointment"
@@ -331,6 +334,7 @@ export function normalizeDocument(input: unknown, drops?: string[]): WebsiteDocu
   applyBrandHeroSeed(doc, clean)
   applyIdentitySeed(doc)
   applyAdvancedServicesSeed(doc)
+  applyToolsNavSeed(doc)
   doc.schemaVersion = 1
   return doc
 }
@@ -459,6 +463,22 @@ export function applyBrandHeroSeed(doc: WebsiteDocument, clean: unknown) {
     if (!fieldPresent && seeded.has(brandHeroId(b.slug))) b.heroImageId = brandHeroId(b.slug)
   }
   doc.appliedSeeds.push(BRAND_HERO_SEED)
+}
+
+/**
+ * Once-only: saved menus get the Tools link before Contact. After the marker is
+ * recorded, an owner who removes or hides the link keeps that choice.
+ */
+export function applyToolsNavSeed(doc: WebsiteDocument) {
+  if (doc.appliedSeeds.includes(TOOLS_NAV_SEED)) return
+  const add = (links: WebsiteDocument["nav"]["header"], link: typeof TOOLS_NAV_HEADER) => {
+    if (links.some((l) => l.href === "/tools")) return
+    const at = links.findIndex((l) => l.href === "/contact")
+    links.splice(at < 0 ? links.length : at, 0, structuredClone(link))
+  }
+  add(doc.nav.header, TOOLS_NAV_HEADER)
+  add(doc.nav.footer, TOOLS_NAV_FOOTER)
+  doc.appliedSeeds.push(TOOLS_NAV_SEED)
 }
 
 /** True when the media item is generated artwork rather than a real photo. */

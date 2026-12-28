@@ -57,7 +57,7 @@ test("all 15 immutable keys produce explicit 26-field schema2 envelopes and ente
   installNative(); win.dataLayer.length = 0
   for (const key of EVENT_KEYS) {
     const e = bus.envelope(key)
-    assert.equal(Object.keys(e).length, 27, "26 fields plus event wrapper")
+    assert.equal(Object.keys(e).length, 30, "29 fields (incl. module_id, component_id, fault_id) plus event wrapper")
     assert.equal(e.schema_version, 2); assert.equal(e.event_key, key)
     assert.ok(Object.values(e).every((value) => value !== undefined))
     bus.track(key)
@@ -118,8 +118,8 @@ test("path and context telemetry rejects numeric/separated/encoded contact data 
   assert.equal(bus.pageContext("/brands/unknown-brand").page_path, "/brands/_")
   assert.equal(bus.pageContext("/services/painting/0501234567").page_path, "/services/painting/_")
   for (const value of ["0501234567", "050-123-4567", "050_123_4567", "٠٥٠١٢٣٤٥٦٧", "synthetic%40example.test", "tel:0501234567", "https://example.test", "header?phone=0501234567"]) {
-    const e = bus.envelope("navigation_click", { placement: value, form_key: value, form_context: value, interaction_id: value, destination: value, platform: value, error_code: value })
-    for (const field of ["placement", "form_key", "form_context", "interaction_id", "destination", "platform", "error_code"]) assert.equal(e[field], null, field + value)
+    const e = bus.envelope("navigation_click", { placement: value, form_key: value, form_context: value, interaction_id: value, destination: value, platform: value, error_code: value, module_id: value, component_id: value, fault_id: value })
+    for (const field of ["placement", "form_key", "form_context", "interaction_id", "destination", "platform", "error_code", "module_id", "component_id", "fault_id"]) assert.equal(e[field], null, field + value)
   }
   for (const contact of ["٠٥٠١٢٣٤٥٦٧", "۰۵۰۱۲۳۴۵۶۷", "050_123_4567"]) {
     const result = parseTrackBody({ eventType: "page_view", pagePath: "/", campaign: contact }, "test")
@@ -135,7 +135,7 @@ test("direct GA4 receives only context params and safe page settings; token, rou
   const ga = calls.find((c) => c[1] === "generate_lead")!
   assert.ok(ga)
   const params = ga[2] as Record<string, unknown>
-  assert.equal(Object.keys(params).length, 23, "14 context params, 5 campaign settings, 3 safe page settings and explicit destination")
+  assert.equal(Object.keys(params).length, 26, "17 context params, 5 campaign settings, 3 safe page settings and explicit destination")
   assert.equal(params.send_to, "G-YV9FVWM29N", "never broadcast a GA4 event to the shared Ads group")
   for (const key of ["event_key", "conversion_token", "ga4_id", "ads_conversion_id", "ads_conversion_label"]) assert.equal(key in params, false)
   const serialized = JSON.stringify(params)

@@ -13,6 +13,7 @@ import {
   MAX_PHOTOS,
   MAX_PHOTO_BYTES,
   newTrackingCode,
+  parsePartItems,
   parseQuality,
   sniffImage,
   validateEmail,
@@ -20,6 +21,7 @@ import {
   validateVin,
   type PhotoType,
 } from "@/lib/website/parts-request"
+import { findPartsBrand } from "@/lib/website/parts-brands"
 
 export const runtime = "nodejs"
 
@@ -96,6 +98,9 @@ export async function POST(request: Request) {
     if (!vinCheck.ok) errors.vin = "invalid"
     const pnCheck = validatePartNumber(form.get("partNumber"))
     if (!pnCheck.ok) errors.partNumber = "invalid"
+    const itemsCheck = parsePartItems(form.get("items"))
+    if (!itemsCheck.ok) errors.items = itemsCheck.error
+    const items = itemsCheck.ok ? itemsCheck.items : []
     const model = str(form.get("model"), 60)
     const details = str(form.get("details"), 1000)
     const quality = parseQuality(form.get("quality"))
@@ -123,9 +128,11 @@ export async function POST(request: Request) {
     }
 
     const vin = vinCheck.ok ? vinCheck.value : null
-    const partNumber = pnCheck.ok ? pnCheck.value : null
-    // A part request must say which part: a part number, a description, or photos.
-    if (!errors.details && !partNumber && details.length < 3 && photos.length === 0) errors.details = "required"
+    const partNumber = (pnCheck.ok ? pnCheck.value : null) ?? items.find((i) => i.partNumber)?.partNumber ?? null
+    // A part request must say which part: a listed part, a part number, a description, or photos.
+    if (!errors.details && !errors.items && items.length === 0 && !partNumber && details.length < 3 && photos.length === 0) {
+      errors.details = "required"
+    }
 
     const dryRun = await intakeIsDryRun()
     if (!dryRun && !Object.keys(errors).length) {
@@ -137,7 +144,7 @@ export async function POST(request: Request) {
     if (!doc) return reply(request, "unavailable", 503)
     if (!doc.forms.enquiry.enabled || !doc.catalog.partsPage.visible) return reply(request, "unavailable", 403)
 
-    const brand = brandRaw ? doc.brands.find((b) => b.slug === brandRaw && b.visible) : undefined
+    const brand = brandRaw ? findPartsBrand(doc.brands, brandRaw) : null
     if (brandRaw && !brand) errors.brand = "unknown"
     if (Object.keys(errors).length) return reply(request, "invalid", 400, { fields: errors })
 
@@ -168,7 +175,7 @@ export async function POST(request: Request) {
     const trackingCode = newTrackingCode()
     const matchedCustomerId = await matchExistingCustomer(phone)
     const year = yearCheck.ok ? yearCheck.year : null
-    const brandName = brand?.name.en ?? null
+    const brandName = brand?.nameEn ?? null
 
     const metadata = {
       kind: "parts_request",
@@ -184,6 +191,7 @@ export async function POST(request: Request) {
       vin,
       part_number: partNumber,
       part_quality: quality,
+      items,
       photos: uploaded,
       matched_customer_id: matchedCustomerId,
       submit_path: publicPath(form.get("submitPath")),
@@ -196,6 +204,16 @@ export async function POST(request: Request) {
       vin && `VIN: ${vin}`,
       partNumber && `Part number: ${partNumber}`,
       quality !== "any" && `Quality: ${quality}`,
+      items.length > 0 &&
+        `Parts (${items.length}):\n` +
+          items
+            .map(
+              (it, i) =>
+                `${i + 1}. ${[it.description, it.partNumber && `#${it.partNumber}`, `x${it.quantity}`, it.quality !== "any" && it.quality]
+                  .filter(Boolean)
+                  .join(" · ")}`,
+            )
+            .join("\n"),
       details && `Details: ${details}`,
       uploaded.length && `Photos: ${uploaded.length}`,
     ]
@@ -224,7 +242,7 @@ export async function POST(request: Request) {
     await Promise.allSettled([
       notifyByPermission("leads.manage", {
         title: "New spare parts request",
-        body: `${name} requested a part${brandName ? ` for ${brandName}` : ""}${uploaded.length ? ` (${uploaded.length} photo${uploaded.length > 1 ? "s" : ""})` : ""}.`,
+        body: `${name} requested ${items.length > 1 ? `${items.length} parts` : "a part"}${brandName ? ` for ${brandName}` : ""}${uploaded.length ? ` (${uploaded.length} photo${uploaded.length > 1 ? "s" : ""})` : ""}.`,
         type: "info",
         link: "/leads",
       }),

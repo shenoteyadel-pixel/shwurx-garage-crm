@@ -5,6 +5,7 @@ import { SITE_URL, localePath } from "@/lib/website/render"
 import { listPublishedArticles } from "@/lib/blog"
 import { liveLocales } from "@/lib/article-model"
 import { LAB_BASE_PATH, labModulePath, liveModules } from "@/lib/automotive-lab/registry"
+import { TOOLS } from "@/lib/tools/catalog"
 
 export const revalidate = 3600
 
@@ -19,6 +20,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ] as const
   const paths: string[] = staticPages.filter(([, seo]) => !seo.noindex).map(([path]) => path)
   paths.push("/blog", LAB_BASE_PATH, ...liveModules().map((m) => labModulePath(m.id)))
+  paths.push("/knowledge", "/coverage", "/partners", "/tools", ...TOOLS.filter((t) => t.status === "live").map((t) => `/tools/${t.slug}`))
   if (doc.pages.appointment.visible && !doc.pages.appointment.seo.noindex) paths.push("/appointment")
 
   for (const [path, page] of [["/packages", doc.catalog.packagesPage], ["/projects", doc.catalog.projectsPage], ["/estimate", doc.catalog.estimatorPage], ["/spare-parts", doc.catalog.partsPage]] as const) {

@@ -17,6 +17,8 @@ import {
   type LocaleCopy,
 } from "@/lib/article-model"
 import type { ArticleTaxonomy } from "@/lib/website/control-center-data"
+import { emptyKnowledge } from "@/lib/knowledge"
+import { KnowledgeField } from "@/components/website-builder/knowledge-field"
 import { Loader2, Plus, Pencil, Trash2, Upload, Download, AlertTriangle, Check } from "lucide-react"
 import { ReviewedArticleBatch } from "@/components/website-builder/reviewed-article-batch"
 
@@ -40,6 +42,7 @@ const newArticle = (): Article => ({
   coverIllustrative: false,
   content: { en: emptyCopy(), ar: emptyCopy() },
   sources: [],
+  knowledge: emptyKnowledge(),
   brief: null,
   reviewedBy: null,
   reviewedAt: null,
@@ -487,6 +490,8 @@ function ArticleEditor({
         )}
       </Card>
 
+      <KnowledgeField knowledge={a.knowledge} ro={ro} onChange={(knowledge) => patch({ knowledge })} />
+
       <SourcesField sources={a.sources} ro={ro} onChange={(sources) => patch({ sources })} />
 
       {relatedOptions.length > 0 && (
@@ -571,7 +576,7 @@ function ArticleEditor({
           </div>
           {a.workflow === "approved" && (
             <p className="text-xs text-muted-foreground">
-              Editing the copy, sources, brand, services or cover sends an approved article back to review.
+              Editing the copy, sources, brand, services, cover or knowledge tags sends an approved article back to review.
             </p>
           )}
         </div>

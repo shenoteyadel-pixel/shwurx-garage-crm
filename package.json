@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "test": "node --import ./tests/helpers/server-only-shim.mjs --import tsx --experimental-test-module-mocks --test \"tests/*.test.ts\" \"tests/*.test.tsx\" \"tests/*.test.cjs\"",
     "backup": "node --env-file-if-exists=/vercel/share/.env.project scripts/backup-database.mjs",
     "restore": "node --env-file-if-exists=/vercel/share/.env.project scripts/restore-database.mjs"
   },
@@ -44,7 +45,7 @@
     "tailwind-merge": "^2.5.4",
     "three": "^0.187.0",
     "web-push": "^3.6.7",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "xlsx": "file:vendor/xlsx-0.20.3.tgz",
     "zod": "^4.6.7"
   },
   "devDependencies": {

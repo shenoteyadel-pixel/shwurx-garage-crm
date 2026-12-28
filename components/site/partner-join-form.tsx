@@ -71,9 +71,15 @@ function Field({ label, children, className }: { label: string; children: React.
   )
 }
 
-export function PartnerJoinForm({ lang }: { lang: "en" | "ar" }) {
+export function PartnerJoinForm({
+  lang,
+  initialKind,
+}: {
+  lang: "en" | "ar"
+  initialKind?: "garage" | "supplier" | "distributor"
+}) {
   const t = T[lang]
-  const [kind, setKind] = useState<string>("garage")
+  const [kind, setKind] = useState<string>(initialKind ?? "")
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
   const [pending, start] = useTransition()
@@ -124,7 +130,7 @@ export function PartnerJoinForm({ lang }: { lang: "en" | "ar" }) {
                 kind === v ? "border-primary bg-primary/10" : "border-border",
               )}
             >
-              <input type="radio" name="kind" value={v} checked={kind === v} onChange={() => setKind(v)} className="sr-only" />
+              <input type="radio" name="kind" value={v} checked={kind === v} onChange={() => setKind(v)} required className="sr-only" />
               <span className="font-medium">{l}</span>
               <span className="text-xs text-muted-foreground">{d}</span>
             </label>

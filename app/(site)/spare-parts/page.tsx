@@ -5,6 +5,7 @@ import { buildMetadata, localePath, pick, siteContext } from "@/lib/website/rend
 import { PartsRequestForm } from "@/components/site/parts-request-form"
 import { ContactActions } from "@/components/site/contact-actions"
 import { MarketplacePortals } from "@/components/site/marketplace-portals"
+import { partsBrandOptions } from "@/lib/website/parts-brands"
 
 const QUALITY = {
   en: [
@@ -82,9 +83,7 @@ export default async function PartsPage() {
             privacyNote={pick(f.privacyNote, lang)}
             privacyHref={localePath(lang, "/privacy")}
             statusHref={localePath(lang, "/request-status")}
-            brands={doc.brands
-              .filter((b) => b.visible)
-              .map((b) => ({ slug: b.slug, name: pick(b.name, lang), models: b.models.map((m) => m.name) }))}
+            brands={partsBrandOptions(doc.brands, lang)}
             preview={preview}
           />
         ) : (

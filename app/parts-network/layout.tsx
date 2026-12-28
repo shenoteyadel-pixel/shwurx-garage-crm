@@ -2,7 +2,7 @@ import { AppShell } from "@/components/app-shell"
 import { getShellUser } from "@/lib/shell-user"
 import { requireNetworkActor } from "@/lib/parts-network/server"
 import { allOrgs, allPersonas, supplierForOrg } from "@/lib/parts-network/market/store"
-import { unreadCount } from "@/lib/parts-network/market/views"
+import { supplierInbox, unreadCount } from "@/lib/parts-network/market/views"
 import { NetworkNav } from "@/components/parts-network/network-nav"
 import { PersonaSwitcher } from "@/components/parts-network/persona-switcher"
 
@@ -29,9 +29,10 @@ export default async function PartsNetworkLayout({ children }: { children: React
         </div>
         <NetworkNav
           unread={unreadCount(actor)}
+          inboxNew={supplierInbox(actor).filter((i) => i.state === "new").length}
           hide={[
             ...(actor.role === "swurx_admin" ? [] : ["/parts-network/admin"]),
-            ...(supplierForOrg(actor.orgId) ? [] : ["/parts-network/inventory"]),
+            ...(supplierForOrg(actor.orgId) ? [] : ["/parts-network/inventory", "/parts-network/inbox"]),
           ]}
         />
         {children}

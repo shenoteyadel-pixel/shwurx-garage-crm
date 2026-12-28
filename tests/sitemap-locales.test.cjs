@@ -16,13 +16,17 @@ function compile(file, imports = {}) {
   }, module, module.exports)
   return module.exports
 }
-const model = compile("lib/article-model.ts")
+const knowledge = compile("lib/knowledge.ts")
+const model = compile("lib/article-model.ts", { "@/lib/knowledge": knowledge })
+const toolsCatalog = compile("lib/tools/catalog.ts")
 const brands = ["porsche", "bentley", "rolls-royce", "lamborghini", "mercedes-benz", "audi", "lotus", "mclaren", "aston-martin", "ferrari", "maserati", "bugatti", "chevrolet-corvette", "gmc", "range-rover"]
 const services = ["mechanical-repair", "diagnostics", "bodywork", "painting", "online-programming", "offline-programming"]
 const page = (slug, visible = true, noindex = false) => ({ slug, visible, seo: { noindex } })
 const document = () => ({ brands: brands.map((b) => page(b)), services: services.map((s) => page(s)), pages: {
   home: page(""), brandsIndex: page("brands"), servicesIndex: page("services"), about: page("about"), contact: page("contact"), privacy: page("privacy"),
   team: page("team"), appointment: page("appointment", false), custom: [],
+}, catalog: {
+  packagesPage: page("packages", false), projectsPage: page("projects", false), estimatorPage: page("estimate", false), partsPage: page("spare-parts", false),
 } })
 function generator(doc, articles = []) {
   return compile("app/sitemap.ts", {
@@ -31,6 +35,8 @@ function generator(doc, articles = []) {
     "@/lib/website/render": { SITE_URL: ORIGIN, localePath: (lang, p) => lang === "en" ? p : p === "/" ? "/ar" : `/ar${p}` },
     "@/lib/blog": { listPublishedArticles: async () => articles },
     "@/lib/article-model": model,
+    "@/lib/automotive-lab/registry": { LAB_BASE_PATH: "/automotive-lab", labModulePath: (id) => `/automotive-lab/${id}`, liveModules: () => [{ id: "engine" }] },
+    "@/lib/tools/catalog": toolsCatalog,
   }).default
 }
 function post(slug, locales, status = "published") {
@@ -40,8 +46,13 @@ function post(slug, locales, status = "published") {
 
 test("each of 29 public core/brand/service pages has explicit EN and AR loc plus reciprocal hreflang in real XML", async () => {
   const entries = await generator(document())()
-  assert.equal(entries.length, 58)
-  const urls = new Set(entries.map((e) => e.url)); assert.equal(urls.size, 58)
+  assert.equal(entries.length, 76)
+  const urls = new Set(entries.map((e) => e.url)); assert.equal(urls.size, 76)
+  for (const route of ["/automotive-lab", "/ar/automotive-lab", "/automotive-lab/engine", "/ar/automotive-lab/engine"]) assert(urls.has(ORIGIN + route), route)
+  for (const route of ["/knowledge", "/coverage", "/partners", "/tools", ...toolsCatalog.TOOLS.filter((t) => t.status === "live").map((t) => `/tools/${t.slug}`)]) {
+    assert(urls.has(ORIGIN + route), route); assert(urls.has(ORIGIN + "/ar" + route), "/ar" + route)
+  }
+  assert(![...urls].some((u) => /\/tools\/[^/]+$/.test(u) && !toolsCatalog.TOOLS.some((t) => t.status === "live" && u.endsWith(`/tools/${t.slug}`))), "Only live tools are listed")
   for (const entry of entries) {
     assert(entry.url.startsWith(ORIGIN + "/"))
     assert(Object.values(entry.alternates.languages).includes(entry.url))
@@ -51,9 +62,9 @@ test("each of 29 public core/brand/service pages has explicit EN and AR loc plus
     }
   }
   const xml = resolveSitemap(entries)
-  assert.equal((xml.match(/<loc>/g) || []).length, 58)
+  assert.equal((xml.match(/<loc>/g) || []).length, 76)
   assert(xml.includes(`<loc>${ORIGIN}/ar</loc>`)); assert(xml.includes(`<loc>${ORIGIN}/ar/brands/porsche</loc>`))
-  assert.equal((xml.match(/hreflang="ar"/g) || []).length, 58)
+  assert.equal((xml.match(/hreflang="ar"/g) || []).length, 76)
 })
 
 test("hidden/noindex brands, services, custom pages, Team and appointment never gain locale entries", async () => {
@@ -64,7 +75,7 @@ test("hidden/noindex brands, services, custom pages, Team and appointment never 
   doc.pages.team.visible = false
   doc.pages.appointment = page("appointment", true, true)
   const entries = await generator(doc)()
-  assert.equal(entries.length, 14)
+  assert.equal(entries.length, 32)
   assert(!entries.some((e) => /hidden|noindex|\/team|\/appointment|\/api\/|\/marketing|\/crm/.test(e.url)))
 })
 
@@ -72,7 +83,7 @@ test("visible indexable appointment and custom pages are represented in both lan
   const doc = document(); doc.pages.appointment.visible = true; doc.pages.custom = [page("owner-page")]
   const entries = await generator(doc)()
   for (const route of ["/appointment", "/ar/appointment", "/pages/owner-page", "/ar/pages/owner-page"]) assert(entries.some((e) => e.url === ORIGIN + route))
-  assert.equal(entries.length, 62)
+  assert.equal(entries.length, 80)
 })
 
 test("each CMS-controlled static page obeys its published noindex flag in both locales without hiding indexed children", async () => {
@@ -80,7 +91,7 @@ test("each CMS-controlled static page obeys its published noindex flag in both l
   for (const [key, route] of Object.entries(mapping)) {
     const doc = document(); doc.pages[key].seo.noindex = true
     const entries = await generator(doc)(), urls = entries.map((e) => e.url)
-    assert.equal(entries.length, 56)
+    assert.equal(entries.length, 74)
     assert(!urls.includes(ORIGIN + route))
     assert(!urls.includes(ORIGIN + (route === "/" ? "/ar" : "/ar" + route)))
     assert(urls.includes(ORIGIN + "/brands/porsche")); assert(urls.includes(ORIGIN + "/ar/services/painting"))

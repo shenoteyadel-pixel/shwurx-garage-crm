@@ -12,6 +12,7 @@ import { isLocaleLive, liveLocales, relatedArticles, type Article, type ArticleL
 import { withSuffix } from "@/lib/safe-markdown"
 import { ArticleBody } from "@/components/site/article-body"
 import { ArticleCard, articleHref, formatArticleDate } from "@/components/site/article-card"
+import { ArticleKnowledge, CaseStudyBadge } from "@/components/site/article-knowledge"
 
 export const dynamic = "force-dynamic"
 
@@ -153,6 +154,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
           )}
           {article.reviewedBy && ` · ${u.reviewed} ${article.reviewedBy}`}
         </p>
+        {article.knowledge.kind === "case_study" && <CaseStudyBadge lang={lang} />}
       </header>
 
       {article.coverUrl && (
@@ -165,6 +167,8 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
       )}
 
       <ArticleBody body={c.body} publishedArticleHrefs={publishedArticleHrefs} siteUrl={SITE_URL} />
+
+      <ArticleKnowledge knowledge={article.knowledge} lang={lang} title={c.title} />
 
       <aside className="mt-12 rounded-2xl border border-border bg-card p-6" aria-labelledby="article-cta">
         <h2 id="article-cta" className="text-xl font-semibold">

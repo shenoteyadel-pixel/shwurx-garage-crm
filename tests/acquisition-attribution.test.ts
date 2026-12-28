@@ -23,6 +23,12 @@ function db(tables: Record<string, Record<string, unknown>[]>) {
         gte(key: string, min: string) { rows = rows.filter((r) => String(r[key]) >= min); return q },
         is(key: string, value: unknown) { rows = rows.filter((r) => (r[key] ?? null) === value); return q },
         neq(key: string, value: unknown) { rows = rows.filter((r) => r[key] !== value); return q },
+        not(key: string, op: string, value: string) {
+          if (op !== "in") throw new Error("mock .not only supports 'in'")
+          const excluded = value.replace(/^\(|\)$/g, "").split(",")
+          rows = rows.filter((r) => !excluded.includes(String(r[key])))
+          return q
+        },
         or() { return q }, order() { return q }, limit() { return q },
         then(resolve: (value: unknown) => unknown) { return Promise.resolve({ data: rows, error: null }).then(resolve) },
       }

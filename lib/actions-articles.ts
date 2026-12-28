@@ -45,7 +45,7 @@ const CONFLICT = "Someone else changed this article since you opened it. Reload 
 
 /** Fields an approval covers; changing any of them after approval sends it back to review. */
 const reviewedFingerprint = (a: Article) =>
-  JSON.stringify([a.slug, a.content, a.sources, a.brandSlug, a.serviceSlugs, a.relatedKeys, a.coverUrl, a.coverIllustrative])
+  JSON.stringify([a.slug, a.content, a.sources, a.brandSlug, a.serviceSlugs, a.relatedKeys, a.coverUrl, a.coverIllustrative, a.knowledge])
 
 function revalidateArticle(article: Article, previous: Article["published"]) {
   const paths = new Set(["/blog", "/ar/blog", "/sitemap.xml", "/marketing"])

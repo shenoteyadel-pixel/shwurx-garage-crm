@@ -75,6 +75,8 @@ export interface SupplierMatch {
   supplierId: string
   reasons: string[]
   notifiedAt: string
+  /** Set when the supplier declines; they can no longer quote on this request. */
+  declinedAt?: string | null
 }
 
 export type Availability = "in_stock" | "to_order" | "backorder"

@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { getServerLocale } from "@/lib/i18n/server"
-import { localePath } from "@/lib/website/render"
+import { buildMetadata, localePath, siteContext } from "@/lib/website/render"
 import { TOOLS, type ToolEntry } from "@/lib/tools/catalog"
 
 const T = {
@@ -28,8 +28,9 @@ const T = {
 } as const
 
 export async function generateMetadata(): Promise<Metadata> {
-  const lang = await getServerLocale()
-  return { title: `${T[lang].title} · SWURX`, description: T[lang].intro }
+  const { doc, lang, preview } = await siteContext()
+  const meta = buildMetadata(doc, lang, "/tools", { title: { en: T.en.title, ar: T.ar.title }, description: { en: T.en.intro, ar: T.ar.intro }, ogImageId: null, noindex: false }, preview)
+  return { ...meta, title: { absolute: `${T[lang].title} · SWURX` } }
 }
 
 function Card({ tool, lang, href, cta }: { tool: ToolEntry; lang: "en" | "ar"; href?: string; cta?: string }) {

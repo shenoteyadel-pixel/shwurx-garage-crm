@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { getServerLocale } from "@/lib/i18n/server"
+import { buildMetadata, siteContext } from "@/lib/website/render"
 import { COUNTRIES } from "@/lib/regions/catalog"
 import { countryAvailability } from "@/lib/regions/config"
 import { regionConfig } from "@/lib/regions/store"
@@ -32,8 +33,9 @@ const T = {
 } as const
 
 export async function generateMetadata(): Promise<Metadata> {
-  const lang = await getServerLocale()
-  return { title: `${T[lang].title} · SWURX`, description: T[lang].intro }
+  const { doc, lang, preview } = await siteContext()
+  const meta = buildMetadata(doc, lang, "/coverage", { title: { en: T.en.title, ar: T.ar.title }, description: { en: T.en.intro, ar: T.ar.intro }, ogImageId: null, noindex: false }, preview)
+  return { ...meta, title: { absolute: `${T[lang].title} · SWURX` } }
 }
 
 export default async function CoveragePage() {

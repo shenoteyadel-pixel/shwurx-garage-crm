@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { getServerLocale } from "@/lib/i18n/server"
-import { localePath } from "@/lib/website/render"
+import { buildMetadata, localePath, siteContext } from "@/lib/website/render"
 import { TOOLS, liveTool } from "@/lib/tools/catalog"
 import { VinTool } from "@/components/site/tools/vin-tool"
 import { UnitConverter } from "@/components/site/tools/unit-converter"
@@ -16,8 +16,9 @@ export async function generateMetadata({ params }: { params: Promise<{ tool: str
   const { tool } = await params
   const entry = liveTool(tool)
   if (!entry) return {}
-  const lang = await getServerLocale()
-  return { title: `${entry.title[lang]} · SWURX`, description: entry.summary[lang] }
+  const { doc, lang, preview } = await siteContext()
+  const meta = buildMetadata(doc, lang, `/tools/${entry.slug}`, { title: entry.title, description: entry.summary, ogImageId: null, noindex: false }, preview)
+  return { ...meta, title: { absolute: `${entry.title[lang]} · SWURX` } }
 }
 
 export default async function ToolPage({ params }: { params: Promise<{ tool: string }> }) {

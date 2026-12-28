@@ -59,6 +59,17 @@ All `/parts-network` pages require a signed-in CRM staff user (existing Supabase
 | Backups / recovery | Not applicable to demo | Supabase PITR + a tested restore drill |
 | Notifications (advisor, parts, finance) | Logged in audit trail | Resend email / WhatsApp via existing D360 |
 
+## Database migration (staging)
+
+Files: `scripts/093_parts_network.sql` and `scripts/093_parts_network_rollback.sql`.
+
+1. Open the Supabase SQL editor of the **staging** project (not live).
+2. Run `select set_config('swurx.target_env', 'staging', false);`
+3. In the same session, paste and run `093_parts_network.sql`. It stops with an error if step 2 was skipped.
+4. To undo: set the same flag, then run `093_parts_network_rollback.sql`. This deletes all Parts Network data.
+
+Tested in a throwaway Postgres (43 checks): the staging guard, re-running the migration, org isolation, claim workflow order and version checks, two-person approvals, duplicate serial and invoice detection, the public QR data limits, the tamper-evident audit log, and rollback.
+
 ## Required before go-live
 
 1. Set `PARTS_NETWORK_SIGNING_SECRET` (32+ chars). Production refuses to start without it.

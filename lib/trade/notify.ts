@@ -65,6 +65,55 @@ function vehicle(r: { make?: string | null; model?: string | null; model_year?: 
   return [r.make, r.model, r.model_year].filter(Boolean).join(" ")
 }
 
+export async function notifyRequestMatched(requestId: string, actorUserId: string) {
+  try {
+    const admin = createServiceClient()
+    const [{ data: r }, { data: lines }, { data: matches }] = await Promise.all([
+      admin
+        .from("pn_market_requests")
+        .select("id, make, model, model_year, country, delivery_city, closes_at")
+        .eq("id", requestId)
+        .maybeSingle(),
+      admin.from("pn_market_request_lines").select("description, quantity").eq("request_id", requestId).order("position"),
+      admin.from("pn_market_matches").select("supplier_id, reasons").eq("request_id", requestId).is("declined_at", null).limit(50),
+    ])
+    if (!r || !matches?.length) return
+
+    const parts = (lines ?? []).map((l) => `${l.description} × ${l.quantity}`)
+    const partsHtml = `<ul style="margin:10px 0;padding-left:18px">${parts
+      .slice(0, 10)
+      .map((p) => `<li style="margin:2px 0">${esc(p)}</li>`)
+      .join("")}${parts.length > 10 ? `<li>and ${parts.length - 10} more</li>` : ""}</ul>`
+    const closes = r.closes_at
+      ? new Date(r.closes_at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dubai" }) + " (UAE time)"
+      : ""
+    const subject = `New parts request: ${vehicle(r)} — ${parts.length} part${parts.length === 1 ? "" : "s"}`
+
+    for (const m of matches) {
+      const sup = await supplierOrg(m.supplier_id)
+      const to = await recipients(sup?.org_id ?? null, SUPPLIER_ROLES, actorUserId)
+      if (!to.length) continue
+      const reasons = ((m.reasons as string[] | null) ?? []).join(" · ")
+      const html = shell(
+        "A new request matches your business",
+        `<p>A buyer needs parts for a <strong>${esc(vehicle(r))}</strong>.</p>
+         ${partsHtml}
+         ${table([
+           ["Deliver to", [r.delivery_city, r.country].filter(Boolean).join(", ")],
+           ["Quotes close", closes],
+           ["Why you", reasons],
+         ])}
+         <p style="margin-top:14px">Send your quote before it closes. You can also decline if you can't supply it.</p>`,
+        { label: "Send a quote", url: `${siteUrl()}/trade/requests/${r.id}` },
+        "You get this email because your business is a verified supplier on SWURX Trade.",
+      )
+      await deliver(to, `trade-match-${r.id}-${m.supplier_id}`, subject, html)
+    }
+  } catch (e) {
+    console.log("[v0] notifyRequestMatched failed:", (e as Error).message)
+  }
+}
+
 export async function notifyQuoteSent(quoteId: string, actorUserId: string) {
   try {
     const admin = createServiceClient()

@@ -4,7 +4,7 @@ import { cookies } from "next/headers"
 import { revalidatePath } from "next/cache"
 import { after } from "next/server"
 import { z } from "zod"
-import { notifyOrderAction, notifyOrdersCreated, notifyQuoteSent } from "@/lib/trade/notify"
+import { notifyOrderAction, notifyOrdersCreated, notifyQuoteSent, notifyRequestMatched } from "@/lib/trade/notify"
 import { createClient } from "@/lib/supabase/server"
 import { RateLimiter } from "@/lib/parts-network/security"
 import { getTradeActor, TRADE_ORG_COOKIE } from "@/lib/trade/live"
@@ -112,8 +112,13 @@ export async function createTradeRequest(input: unknown): Promise<TradeResult<{ 
     p_idem: v.idempotencyKey,
   })
   if (error) return { ok: false, error: friendly(error.message) }
+  const created = data as { id: string; reused?: boolean }
+  if (!created.reused) {
+    const actorId = ctx.actor.userId
+    after(() => notifyRequestMatched(created.id, actorId))
+  }
   refresh()
-  return { ok: true, message: "Request sent to matching suppliers.", data: { id: (data as { id: string }).id } }
+  return { ok: true, message: "Request sent to matching suppliers.", data: { id: created.id } }
 }
 
 export async function cancelTradeRequest(requestId: string): Promise<TradeResult> {

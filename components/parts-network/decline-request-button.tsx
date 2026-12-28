@@ -3,7 +3,15 @@
 import { useState, useTransition } from "react"
 import { declineRequestAction } from "@/lib/actions-market"
 
-export function DeclineRequestButton({ requestId }: { requestId: string }) {
+type DeclineResult = { ok: true } | { ok: false; error: string }
+
+export function DeclineRequestButton({
+  requestId,
+  action,
+}: {
+  requestId: string
+  action?: () => Promise<DeclineResult>
+}) {
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
@@ -29,7 +37,7 @@ export function DeclineRequestButton({ requestId }: { requestId: string }) {
           onClick={() =>
             start(async () => {
               setError(null)
-              const res = await declineRequestAction(requestId)
+              const res = action ? await action() : await declineRequestAction(requestId)
               if (!res.ok) setError(res.error)
             })
           }

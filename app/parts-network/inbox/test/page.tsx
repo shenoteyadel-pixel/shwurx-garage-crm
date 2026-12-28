@@ -1,5 +1,7 @@
 import Link from "next/link"
-import { requirePageAccess } from "@/lib/rbac/context"
+import { ctxCan, requirePageAccess } from "@/lib/rbac/context"
+import { declineTestInvitationAction } from "@/lib/actions-pn-test"
+import { DeclineRequestButton } from "@/components/parts-network/decline-request-button"
 import { listTestSuppliers, supplierIdSchema, testSupplierInbox, type TestInboxItem } from "@/lib/parts-network/test-db"
 import { SectionTitle, fmtDate } from "@/components/parts-network/bits"
 import { Empty } from "@/components/parts-network/market-bits"
@@ -9,7 +11,8 @@ export const metadata = { title: "Inbox preview (test database) · Parts Network
 export const dynamic = "force-dynamic"
 
 export default async function TestInboxPage({ searchParams }: { searchParams: Promise<{ supplier?: string }> }) {
-  await requirePageAccess(["parts.view"], "Parts Network")
+  const ctx = await requirePageAccess(["parts.view"], "Parts Network")
+  const canDecline = ctxCan(ctx, "parts.manage")
   const { supplier } = await searchParams
 
   let error: string | null = null
@@ -37,7 +40,7 @@ export default async function TestInboxPage({ searchParams }: { searchParams: Pr
     <div className="flex flex-col gap-5">
       <SectionTitle
         title="Inbox preview"
-        sub="Staff only. Shows real rows from the TEST database as the chosen supplier would see them. Read-only, live data is never touched."
+        sub={`Staff only. Shows real rows from the TEST database as the chosen supplier would see them. ${canDecline ? "You can decline open invitations here" : "Read-only for your role"}; live data is never touched.`}
       />
 
       <form method="get" className="flex flex-wrap items-end gap-2 rounded-xl border border-border bg-card p-3">
@@ -76,7 +79,12 @@ export default async function TestInboxPage({ searchParams }: { searchParams: Pr
             <Stat label="Quoted" value={quoted.length} />
             <Stat label="Licence" value={selected.licenceStatus === "verified" ? "Verified" : "Not verified"} />
           </dl>
-          <List title="Waiting for a quote" items={waiting} empty="No open invitations for this supplier." />
+          <List
+            title="Waiting for a quote"
+            items={waiting}
+            empty="No open invitations for this supplier."
+            declineFor={canDecline ? selected.id : undefined}
+          />
           {quoted.length > 0 && <List title="Already quoted" items={quoted} empty="" />}
         </>
       )}
@@ -97,7 +105,17 @@ function Stat({ label, value, highlight }: { label: string; value: number | stri
   )
 }
 
-function List({ title, items, empty }: { title: string; items: TestInboxItem[]; empty: string }) {
+function List({
+  title,
+  items,
+  empty,
+  declineFor,
+}: {
+  title: string
+  items: TestInboxItem[]
+  empty: string
+  declineFor?: string
+}) {
   return (
     <section aria-label={title} className="flex flex-col gap-2">
       <h2 className="text-sm font-semibold text-muted-foreground">
@@ -113,6 +131,14 @@ function List({ title, items, empty }: { title: string; items: TestInboxItem[]; 
                 {i.vin ? `VIN ${i.vin} · ` : ""}
                 received {fmtDate(i.invitedAt)} · expires {fmtDate(i.expiresAt)}
               </span>
+              {declineFor && (
+                <div className="flex pt-1">
+                  <DeclineRequestButton
+                    requestId={i.requestId}
+                    action={declineTestInvitationAction.bind(null, i.requestId, declineFor)}
+                  />
+                </div>
+              )}
             </li>
           ))}
         </ul>

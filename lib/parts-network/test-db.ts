@@ -50,6 +50,33 @@ export async function listTestSuppliers(): Promise<TestSupplier[]> {
   }))
 }
 
+/**
+ * Same rules as `pn_decline_invitation`: only an open ('sent') invitation can be
+ * declined. The status filter in the update makes a repeat click a no-op.
+ */
+export async function declineTestInvitation(requestId: string, supplierId: string, actorId: string): Promise<void> {
+  const req = supplierIdSchema.parse(requestId)
+  const sup = supplierIdSchema.parse(supplierId)
+  const db = testDb()
+  const { data, error } = await db
+    .from("pn_request_invitations")
+    .update({ status: "declined", responded_at: new Date().toISOString() })
+    .eq("request_id", req)
+    .eq("supplier_id", sup)
+    .eq("status", "sent")
+    .gt("expires_at", new Date().toISOString())
+    .select("request_id")
+  if (error) throw new Error(`Could not decline: ${error.message}`)
+  if (!data?.length) throw new Error("This invitation is no longer open.")
+  const { error: auditError } = await db.rpc("pn_audit", {
+    p_action: "request.declined",
+    p_table: "pn_request_invitations",
+    p_target: req,
+    p_detail: { supplier: sup, by_staff: actorId, via: "staff_preview" },
+  })
+  if (auditError) console.error("pn_audit failed:", auditError.message)
+}
+
 /** Same rules as `pn_supplier_inbox`: not declined and not expired, newest first. */
 export async function testSupplierInbox(supplierId: string): Promise<TestInboxItem[]> {
   const id = supplierIdSchema.parse(supplierId)

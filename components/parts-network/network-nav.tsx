@@ -9,6 +9,7 @@ type L = { href: string; en: string; ar: string; badge?: number }
 
 const MARKET: L[] = [
   { href: "/parts-network/dashboard", en: "Dashboard", ar: "لوحة التحكم" },
+  { href: "/parts-network/inbox", en: "Inbox", ar: "صندوق الطلبات" },
   { href: "/parts-network/requests", en: "Parts Requests", ar: "طلبات القطع" },
   { href: "/parts-network/orders", en: "Orders", ar: "الطلبيات" },
   { href: "/parts-network/inventory", en: "Inventory", ar: "المخزون" },
@@ -27,14 +28,15 @@ const INTEL: L[] = [
   { href: "/parts-network/control", en: "AI Control Centre", ar: "مركز التحكم الذكي" },
 ]
 
-export function NetworkNav({ unread = 0, hide = [] }: { unread?: number; hide?: string[] }) {
+export function NetworkNav({ unread = 0, inboxNew = 0, hide = [] }: { unread?: number; inboxNew?: number; hide?: string[] }) {
   const path = usePathname()
   const { lang } = useI18n()
   const row = (label: string, links: L[]) => (
     <nav aria-label={label} className="flex gap-1 overflow-x-auto rounded-xl border border-border bg-card p-1">
       {links.filter((l) => !hide.includes(l.href)).map((l) => {
         const active = l.href === "/parts-network" ? path === l.href : path.startsWith(l.href)
-        const count = l.href === "/parts-network/notifications" ? unread : 0
+        const count = l.href === "/parts-network/notifications" ? unread : l.href === "/parts-network/inbox" ? inboxNew : 0
+        const countLabel = l.href === "/parts-network/inbox" ? " new" : " unread"
         return (
           <Link
             key={l.href}
@@ -43,7 +45,7 @@ export function NetworkNav({ unread = 0, hide = [] }: { unread?: number; hide?: 
             className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition", active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}
           >
             {lang === "ar" ? l.ar : l.en}
-            {count > 0 && <span className="rounded-full bg-destructive px-1.5 text-xs text-destructive-foreground">{count}<span className="sr-only"> unread</span></span>}
+            {count > 0 && <span className="rounded-full bg-destructive px-1.5 text-xs text-destructive-foreground">{count}<span className="sr-only">{countLabel}</span></span>}
           </Link>
         )
       })}

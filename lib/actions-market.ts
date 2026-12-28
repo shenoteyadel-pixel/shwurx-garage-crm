@@ -9,7 +9,7 @@ import { authorize, type NetworkAction } from "@/lib/parts-network/access"
 import { RateLimiter } from "@/lib/parts-network/security"
 import { market, supplierForOrg } from "@/lib/parts-network/market/store"
 import {
-  MarketError, acceptQuotes, applyOrderAction, cancelRequest, createRequest, decideRegistration,
+  MarketError, acceptQuotes, applyOrderAction, cancelRequest, createRequest, decideRegistration, declineMatch,
   recordInspection, recordInstallation, submitQuote, submitRegistration, verifyBrandAuthorisation, withdrawQuote,
   type OrderAction,
 } from "@/lib/parts-network/market/engine"
@@ -253,6 +253,20 @@ export async function submitQuoteAction(raw: unknown): Promise<Result> {
     return { ok: true, message: revised ? "Quotation updated." : "Quotation submitted." }
   } catch (e) {
     return fail(e, actor, "quote")
+  }
+}
+
+export async function declineRequestAction(requestId: unknown): Promise<Result> {
+  let actor: NetworkActor | undefined
+  try {
+    const id = z.string().min(1).max(64).parse(requestId)
+    actor = await guard("quote.create")
+    await withLock(`market:request:${id}`, () => declineMatch(id, actor!))
+    audit(actor, "request.declined", id)
+    refresh()
+    return { ok: true, message: "Request declined." }
+  } catch (e) {
+    return fail(e, actor, "request.decline")
   }
 }
 

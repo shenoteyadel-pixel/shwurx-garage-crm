@@ -225,6 +225,19 @@ export function cancelRequest(id: string, actor: NetworkActor) {
   for (const q of market().quotes) if (q.requestId === id && q.status === "active") q.status = "expired"
 }
 
+/** A matched supplier passes on a request. Only allowed before they have quoted. */
+export function declineMatch(requestId: string, actor: NetworkActor, now = new Date().toISOString()) {
+  const sup = supplierForOrg(actor.orgId)
+  if (!sup || !["supplier_admin", "supplier_staff"].includes(actor.role)) throw new MarketError("forbidden", "Only supplier accounts can decline requests.")
+  const req = market().requests.find((r) => r.id === requestId)
+  const match = req?.matches.find((m) => m.supplierId === sup.id)
+  if (!req || !match || match.declinedAt) throw new MarketError("not_found", "Request not found.")
+  if (market().quotes.some((q) => q.requestId === req.id && q.supplierId === sup.id && q.status !== "withdrawn")) {
+    throw new MarketError("conflict", "You already quoted on this request. Withdraw your quotations instead.")
+  }
+  match.declinedAt = now
+}
+
 /* ───────────────────────────── Quotations ───────────────────────────── */
 
 export interface QuoteInput {
@@ -248,7 +261,9 @@ export function submitQuote(input: QuoteInput, actor: NetworkActor, now = new Da
   if (!sup || !["supplier_admin", "supplier_staff"].includes(actor.role)) throw new MarketError("forbidden", "Only supplier accounts can quote.")
   const req = s.requests.find((r) => r.id === input.requestId)
   // Suppliers that were not matched cannot see the request, so treat it as missing.
-  if (!req || !req.matches.some((m) => m.supplierId === sup.id)) throw new MarketError("not_found", "Request not found.")
+  const match = req?.matches.find((m) => m.supplierId === sup.id)
+  if (!req || !match) throw new MarketError("not_found", "Request not found.")
+  if (match.declinedAt) throw new MarketError("conflict", "You declined this request.")
   if (!["open", "partially_awarded"].includes(req.status) || Date.parse(req.closesAt) < Date.parse(now)) throw new MarketError("conflict", "This request is no longer accepting quotations.")
   const line = req.lines.find((l) => l.id === input.lineId)
   if (!line) throw new MarketError("not_found", "Part line not found.")

@@ -32,6 +32,40 @@ export function visibleRequests(actor: NetworkActor): MarketRequest[] {
   return s.requests.filter((r) => r.buyerOrgId === actor.orgId || r.customerOrgId === actor.orgId)
 }
 
+export interface InboxItem {
+  request: MarketRequest
+  reasons: string[]
+  notifiedAt: string
+  state: "new" | "quoted"
+  quotedLines: number
+}
+
+/**
+ * Open requests this supplier was matched to and has not declined.
+ * Closed, cancelled or expired requests drop out, mirroring `pn_supplier_inbox` in the database.
+ */
+export function supplierInbox(actor: NetworkActor, now = Date.now()): InboxItem[] {
+  const sup = supplierForOrg(actor.orgId)
+  if (!sup || !["supplier_admin", "supplier_staff"].includes(actor.role)) return []
+  const s = market()
+  const out: InboxItem[] = []
+  for (const r of s.requests) {
+    const m = r.matches.find((x) => x.supplierId === sup.id)
+    if (!m || m.declinedAt) continue
+    if (!["open", "partially_awarded"].includes(r.status) || Date.parse(r.closesAt) <= now) continue
+    const mine = s.quotes.filter((q) => q.requestId === r.id && q.supplierId === sup.id && q.status !== "withdrawn")
+    const quotedLines = new Set(mine.map((q) => q.lineId)).size
+    out.push({
+      request: { ...r, customerOrgId: null, jobCardId: null, idempotencyKey: "", matches: [] },
+      reasons: m.reasons,
+      notifiedAt: m.notifiedAt,
+      state: quotedLines > 0 ? "quoted" : "new",
+      quotedLines,
+    })
+  }
+  return out.sort((a, b) => (a.state === b.state ? b.notifiedAt.localeCompare(a.notifiedAt) : a.state === "new" ? -1 : 1))
+}
+
 /** Suppliers see only their own quotes — never competitors' prices. */
 export function visibleQuotes(actor: NetworkActor, requestId: string): MarketQuote[] {
   const s = market()

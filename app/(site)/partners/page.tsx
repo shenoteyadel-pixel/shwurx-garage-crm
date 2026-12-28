@@ -46,7 +46,7 @@ export default async function PartnersPage({
   const l = lang === "ar" ? "ar" : "en"
   const c = COPY[l]
   const requested = Array.isArray(sp.type) ? sp.type[0] : sp.type
-  const initialKind: PartnerKind = PARTNER_KINDS.includes(requested as PartnerKind) ? (requested as PartnerKind) : "garage"
+  const initialKind: PartnerKind | undefined = PARTNER_KINDS.includes(requested as PartnerKind) ? (requested as PartnerKind) : undefined
   return (
     <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 md:py-16 lg:grid-cols-5 lg:px-8">
       <div className="flex flex-col gap-6 lg:col-span-2">

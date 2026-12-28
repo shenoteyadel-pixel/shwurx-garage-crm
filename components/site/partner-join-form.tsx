@@ -71,9 +71,15 @@ function Field({ label, children, className }: { label: string; children: React.
   )
 }
 
-export function PartnerJoinForm({ lang }: { lang: "en" | "ar" }) {
+export function PartnerJoinForm({
+  lang,
+  initialKind = "garage",
+}: {
+  lang: "en" | "ar"
+  initialKind?: "garage" | "supplier" | "distributor"
+}) {
   const t = T[lang]
-  const [kind, setKind] = useState<string>("garage")
+  const [kind, setKind] = useState<string>(initialKind)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
   const [pending, start] = useTransition()

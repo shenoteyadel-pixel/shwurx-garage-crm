@@ -34,10 +34,19 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: `${c.title} · SWURX`, description: c.intro }
 }
 
-export default async function PartnersPage() {
-  const { lang } = await siteContext()
+const PARTNER_KINDS = ["garage", "supplier", "distributor"] as const
+type PartnerKind = (typeof PARTNER_KINDS)[number]
+
+export default async function PartnersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ type?: string | string[] }>
+}) {
+  const [{ lang }, sp] = await Promise.all([siteContext(), searchParams])
   const l = lang === "ar" ? "ar" : "en"
   const c = COPY[l]
+  const requested = Array.isArray(sp.type) ? sp.type[0] : sp.type
+  const initialKind: PartnerKind = PARTNER_KINDS.includes(requested as PartnerKind) ? (requested as PartnerKind) : "garage"
   return (
     <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 md:py-16 lg:grid-cols-5 lg:px-8">
       <div className="flex flex-col gap-6 lg:col-span-2">
@@ -60,7 +69,7 @@ export default async function PartnersPage() {
         <p className="text-sm leading-relaxed text-muted-foreground">{c.note}</p>
       </div>
       <div className="lg:col-span-3">
-        <PartnerJoinForm lang={l} />
+        <PartnerJoinForm key={initialKind} lang={l} initialKind={initialKind} />
       </div>
     </div>
   )

@@ -7,6 +7,21 @@ export const CANONICAL_NAME = "SHWURX"
 
 export const websiteId = (origin: string) => `${origin}/#website`
 export const businessId = (origin: string) => `${origin}/#business`
+export const organizationId = (origin: string) => `${origin}/#organization`
+
+export interface Crumb {
+  name: string
+  url: string
+}
+
+/** BreadcrumbList for a page; entries with no name or a non-https URL are dropped. */
+export function buildBreadcrumbs(crumbs: Crumb[]) {
+  const items = crumbs.filter((c) => c.name.trim() && isHttps(c.url))
+  return {
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((c, i) => ({ "@type": "ListItem", position: i + 1, name: c.name.trim(), item: c.url })),
+  }
+}
 
 type Picker = (v: { en: string; ar: string } | undefined, lang: Lang) => string
 
@@ -49,6 +64,18 @@ export function buildSiteGraph({ doc, lang, origin, pick, logoUrl }: GraphInput)
   }
   if (isHttps(b.mapUrl)) business.hasMap = b.mapUrl
   if (sameAs.length) business.sameAs = sameAs
+  business.parentOrganization = { "@id": organizationId(origin) }
+
+  const organization: Record<string, unknown> = {
+    "@type": "Organization",
+    "@id": organizationId(origin),
+    name: CANONICAL_NAME,
+    legalName: LEGAL_NAME,
+    alternateName: [...SITE_ALIASES],
+    url: `${origin}/`,
+  }
+  if (logoUrl) organization.logo = logoUrl
+  if (sameAs.length) organization.sameAs = sameAs
 
   return {
     "@context": "https://schema.org",
@@ -62,6 +89,7 @@ export function buildSiteGraph({ doc, lang, origin, pick, logoUrl }: GraphInput)
         inLanguage: lang === "ar" ? "ar-AE" : "en-AE",
         publisher: { "@id": businessId(origin) },
       },
+      organization,
       business,
     ],
   }

@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next"
-import { getPublishedDocument } from "@/lib/website/store"
+import { getPublishedAt, getPublishedDocument } from "@/lib/website/store"
 import { isTeamPagePublic } from "@/lib/website/normalize"
 import { SITE_URL, localePath } from "@/lib/website/render"
 import { listPublishedArticles } from "@/lib/blog"
@@ -11,8 +11,9 @@ export const revalidate = 3600
 
 /** Published content only — drafts and noindex pages are never listed. */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const doc = await getPublishedDocument()
-  const now = new Date()
+  const [doc, publishedAt] = await Promise.all([getPublishedDocument(), getPublishedAt()])
+  // The real last publish date lets Google see which pages changed; omit it when unknown rather than claiming "now".
+  const now = publishedAt ?? undefined
   const staticPages = [
     ["/", doc.pages.home.seo], ["/brands", doc.pages.brandsIndex.seo],
     ["/services", doc.pages.servicesIndex.seo], ["/about", doc.pages.about.seo],

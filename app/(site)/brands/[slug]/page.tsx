@@ -9,7 +9,7 @@ import { FaqList } from "@/components/site/faq-list"
 import { MediaGallery } from "@/components/site/media-gallery"
 import { ArticleCard } from "@/components/site/article-card"
 import { listLiveArticles } from "@/lib/blog"
-import { businessId, jsonLdString, websiteId } from "@/lib/website/structured-data"
+import { buildBreadcrumbs, businessId, jsonLdString, websiteId } from "@/lib/website/structured-data"
 
 export const dynamic = "force-dynamic"
 
@@ -78,14 +78,23 @@ export default async function BrandPage({ params }: { params: Promise<{ slug: st
   const pageUrl = `${SITE_URL}${localePath(lang, `/brands/${brand.slug}`)}`
   const jsonLd = {
     "@context": "https://schema.org",
-    "@type": "WebPage",
-    "@id": `${pageUrl}#webpage`,
-    url: pageUrl,
-    name: pick(brand.name, lang),
-    inLanguage: lang === "ar" ? "ar-AE" : "en-AE",
-    isPartOf: { "@id": websiteId(SITE_URL) },
-    about: { "@type": "Brand", name: brand.name.en },
-    provider: { "@id": businessId(SITE_URL) },
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": `${pageUrl}#webpage`,
+        url: pageUrl,
+        name: pick(brand.name, lang),
+        inLanguage: lang === "ar" ? "ar-AE" : "en-AE",
+        isPartOf: { "@id": websiteId(SITE_URL) },
+        about: { "@type": "Brand", name: brand.name.en },
+        provider: { "@id": businessId(SITE_URL) },
+      },
+      buildBreadcrumbs([
+        { name: lang === "ar" ? "الرئيسية" : "Home", url: `${SITE_URL}${localePath(lang, "/")}` },
+        { name: lang === "ar" ? "العلامات" : "Brands", url: `${SITE_URL}${localePath(lang, "/brands")}` },
+        { name: pick(brand.name, lang), url: pageUrl },
+      ]),
+    ],
   }
 
   return (

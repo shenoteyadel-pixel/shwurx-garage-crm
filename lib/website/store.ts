@@ -136,6 +136,27 @@ export async function getPublishedDocument(): Promise<WebsiteDocument> {
   return (await getPublished()).doc
 }
 
+/**
+ * When the live website content was last published, or null when unknown.
+ * Used as the sitemap "last modified" date for CMS-driven pages.
+ */
+export const getPublishedAt = cache(async (): Promise<Date | null> => {
+  try {
+    const { row } = await readDocumentRow()
+    if (!row?.published_revision_id) return null
+    const svc = createServiceClient()
+    const { data } = await svc
+      .from("website_revisions")
+      .select("created_at")
+      .eq("id", row.published_revision_id)
+      .maybeSingle()
+    const d = data?.created_at ? new Date(data.created_at as string) : null
+    return d && !Number.isNaN(d.getTime()) ? d : null
+  } catch {
+    return null
+  }
+})
+
 /** Like getPublishedDocument, but returns null instead of throwing on read failure. */
 export async function getPublishedDocumentStrict(): Promise<WebsiteDocument | null> {
   try {

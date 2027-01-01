@@ -214,11 +214,12 @@ test("footer legal name is the shared LEGAL_NAME; licence/TRN unchanged", () => 
   assert.match(f, /const TRN = "10044045860003"/)
 })
 
-test("home title suffix is not duplicated; other pages and brand-less home titles keep the suffix", () => {
+test("title suffix is never duplicated on any page; brand-less titles keep the suffix", () => {
   assert.equal(homeAwareTitle(HOME_TITLE.en, " | SHWURX", "/"), HOME_TITLE.en)
   assert.equal(homeAwareTitle(HOME_TITLE.ar, " | شوركس", "/"), HOME_TITLE.ar)
   assert.equal(homeAwareTitle("Best garage in Dubai", " | SHWURX", "/"), "Best garage in Dubai | SHWURX")
-  assert.equal(homeAwareTitle("SHWURX BMW repair", " | SHWURX", "/brands/bmw"), "SHWURX BMW repair | SHWURX")
+  assert.equal(homeAwareTitle("SHWURX BMW repair", " | SHWURX", "/brands/bmw"), "SHWURX BMW repair")
+  assert.equal(homeAwareTitle("Spare Parts Request | SHWURX Auto, Dubai", " | SHWURX", "/spare-parts"), "Spare Parts Request | SHWURX Auto, Dubai")
   assert.equal(homeAwareTitle("Contact", " | SHWURX", "/contact"), "Contact | SHWURX")
   assert.equal(homeAwareTitle("Home", "", "/"), "Home")
 })

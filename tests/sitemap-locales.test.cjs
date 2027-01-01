@@ -28,9 +28,9 @@ const document = () => ({ brands: brands.map((b) => page(b)), services: services
 }, catalog: {
   packagesPage: page("packages", false), projectsPage: page("projects", false), estimatorPage: page("estimate", false), partsPage: page("spare-parts", false),
 } })
-function generator(doc, articles = []) {
+function generator(doc, articles = [], publishedAt = null) {
   return compile("app/sitemap.ts", {
-    "@/lib/website/store": { getPublishedDocument: async () => doc },
+    "@/lib/website/store": { getPublishedDocument: async () => doc, getPublishedAt: async () => publishedAt },
     "@/lib/website/normalize": { isTeamPagePublic: (d) => d.pages.team.visible },
     "@/lib/website/render": { SITE_URL: ORIGIN, localePath: (lang, p) => lang === "en" ? p : p === "/" ? "/ar" : `/ar${p}` },
     "@/lib/blog": { listPublishedArticles: async () => articles },
@@ -99,6 +99,15 @@ test("each CMS-controlled static page obeys its published noindex flag in both l
     assert(!xml.includes(`<loc>${ORIGIN + route}</loc>`))
     assert(!xml.includes(`href="${ORIGIN + route}"`))
   }
+})
+
+test("static pages use the real publish date, and omit lastModified when it is unknown instead of claiming now", async () => {
+  const published = new Date("2026-12-01T09:30:00Z")
+  const withDate = await generator(document(), [], published)()
+  const home = withDate.find((e) => e.url === ORIGIN + "/")
+  assert.equal(home.lastModified.toISOString(), published.toISOString())
+  const unknown = await generator(document())()
+  assert(unknown.filter((e) => !e.url.includes("/blog/")).every((e) => e.lastModified === undefined))
 })
 
 test("article entries remain restricted to actual published ready locales without fabricated alternates or drafts", async () => {

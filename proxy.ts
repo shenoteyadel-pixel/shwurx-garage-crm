@@ -75,7 +75,17 @@ function crmNext(request: NextRequest) {
   const headers = new Headers(request.headers)
   // Next's request override does not drop removed keys, so overwrite with inert values.
   for (const h of ["x-site-locale", "x-site-path"]) headers.set(h, "")
-  return NextResponse.next({ request: { headers } })
+  return noindex(NextResponse.next({ request: { headers } }))
+}
+
+/**
+ * Everything outside the public website (CRM, portal, token links, login, API)
+ * must never be indexed. robots.txt alone does not stop Google listing a URL
+ * that is linked from elsewhere, so send an explicit header as well.
+ */
+function noindex<T extends NextResponse>(res: T): T {
+  res.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive")
+  return res
 }
 
 /** The URL alone decides the site locale; client-sent locale headers are always overwritten. */
@@ -122,7 +132,7 @@ export async function proxy(request: NextRequest) {
     if (isPublic) return crmNext(request)
     const url = request.nextUrl.clone()
     url.pathname = "/auth/login"
-    return NextResponse.redirect(url)
+    return noindex(NextResponse.redirect(url))
   }
 
   let supabaseResponse = crmNext(request)
@@ -152,7 +162,7 @@ export async function proxy(request: NextRequest) {
       url.pathname = marketplaceEntry ? "/spare-parts" : "/auth/login"
       url.search = path === "/trade" || path.startsWith("/trade/") ? `?next=${encodeURIComponent(path)}` : ""
       if (marketplaceEntry) url.hash = "portals"
-      return NextResponse.redirect(url)
+      return noindex(NextResponse.redirect(url))
     }
 
     return supabaseResponse
@@ -162,7 +172,7 @@ export async function proxy(request: NextRequest) {
     if (isPublic) return supabaseResponse
     const url = request.nextUrl.clone()
     url.pathname = "/auth/login"
-    return NextResponse.redirect(url)
+    return noindex(NextResponse.redirect(url))
   }
 }
 

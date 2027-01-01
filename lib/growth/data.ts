@@ -220,13 +220,23 @@ export async function buildGrowthData(days: GrowthPeriod): Promise<GrowthData> {
   let crmLeads = 0
   let crmBookings = 0
   for (const table of ["leads", "appointments"] as const) {
-    const { data, error } = await db.from(table).select("source").gte("created_at", since.toISOString()).limit(MAX_ROWS)
-    if (error) throw new Error(`Could not load ${table}`)
-    for (const r of (data ?? []) as { source: string | null }[]) {
-      bump(crmSources, `${(r.source || "unknown").replace(/_/g, " ")} · ${table === "leads" ? "enquiry" : "booking"}`)
+    let total = 0
+    for (let from = 0; from < MAX_ROWS; from += PAGE) {
+      const { data, error, count } = await db
+        .from(table)
+        .select("source", from === 0 ? { count: "exact" } : undefined)
+        .gte("created_at", since.toISOString())
+        .order("created_at", { ascending: true })
+        .range(from, from + PAGE - 1)
+      if (error) throw new Error(`Could not load ${table}`)
+      if (from === 0) total = count ?? 0
+      for (const r of (data ?? []) as { source: string | null }[]) {
+        bump(crmSources, `${(r.source || "unknown").replace(/_/g, " ")} · ${table === "leads" ? "enquiry" : "booking"}`)
+      }
+      if (!data || data.length < PAGE) break
     }
-    if (table === "leads") crmLeads = data?.length ?? 0
-    else crmBookings = data?.length ?? 0
+    if (table === "leads") crmLeads = total
+    else crmBookings = total
   }
 
   const sessions = new Set<string>()

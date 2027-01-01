@@ -122,7 +122,7 @@ export function GrowthDashboard({ data }: { data: GrowthData }) {
               href={`/growth?days=${d}`}
               aria-current={d === data.days ? "page" : undefined}
               className={cn(
-                "flex h-11 min-w-16 items-center justify-center rounded-md px-3 text-sm font-medium",
+                "flex h-11 min-w-16 items-center justify-center whitespace-nowrap rounded-md px-3 text-sm font-medium",
                 d === data.days ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -150,7 +150,7 @@ export function GrowthDashboard({ data }: { data: GrowthData }) {
         <Metric label="CRM enquiries" value={nf.format(data.crmLeads)} hint="All sources, from the CRM" />
         <Metric label="CRM bookings" value={nf.format(data.crmBookings)} hint="Appointment requests" />
         <Metric label="Form starts" value={nf.format(data.formStarts)} hint="Tracked visitors" />
-        <Metric label="Tracked submits" value={nf.format(data.leads)} hint={`${pct(data.leads, data.formStarts)} of form starts`} />
+        <Metric label="Tracked submits" value={nf.format(data.leads)} hint={data.formStarts >= data.leads ? `${pct(data.leads, data.formStarts)} of form starts` : "Some forms were started before cookie consent"} />
         <Metric label="Phone taps" value={nf.format(data.phoneClicks)} />
         <Metric label="WhatsApp taps" value={nf.format(data.whatsappClicks)} />
         <Metric label="Button clicks" value={nf.format(data.ctaClicks)} hint="Book / quote buttons" />

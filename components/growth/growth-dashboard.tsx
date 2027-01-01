@@ -147,13 +147,19 @@ export function GrowthDashboard({ data }: { data: GrowthData }) {
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Metric label="Visits" value={nf.format(data.sessions)} hint="Unique browser sessions" />
         <Metric label="Page views" value={nf.format(data.pageViews)} />
-        <Metric label="Leads" value={nf.format(data.leads)} hint={`Saved enquiries & bookings · ${pct(data.leads, data.sessions)} of visits`} />
-        <Metric label="Form starts" value={nf.format(data.formStarts)} hint={`${pct(data.leads, data.formStarts)} completed`} />
+        <Metric label="CRM enquiries" value={nf.format(data.crmLeads)} hint="All sources, from the CRM" />
+        <Metric label="CRM bookings" value={nf.format(data.crmBookings)} hint="Appointment requests" />
+        <Metric label="Form starts" value={nf.format(data.formStarts)} hint="Tracked visitors" />
+        <Metric label="Tracked submits" value={nf.format(data.leads)} hint={`${pct(data.leads, data.formStarts)} of form starts`} />
         <Metric label="Phone taps" value={nf.format(data.phoneClicks)} />
         <Metric label="WhatsApp taps" value={nf.format(data.whatsappClicks)} />
         <Metric label="Button clicks" value={nf.format(data.ctaClicks)} hint="Book / quote buttons" />
         <Metric label="Events" value={nf.format(data.totalEvents)} hint={`Since ${data.since.slice(0, 10)}`} />
       </div>
+
+      <Section title="CRM leads by source" note="Every enquiry and booking saved in the CRM in this period, including visitors who declined cookies.">
+        <RankList items={data.crmBySource} empty="No enquiries or bookings in this period." />
+      </Section>
 
       <Section title="Daily page views">
         <DailyChart daily={data.daily} />
@@ -166,8 +172,8 @@ export function GrowthDashboard({ data }: { data: GrowthData }) {
         <Section title="Where visitors come from" note="From campaign tags or the referring site. Direct includes typed URLs and apps that hide the source.">
           <RankList items={data.sources} empty="No visits yet." />
         </Section>
-        <Section title="Leads by form">
-          <RankList items={data.leadsByForm} empty="No leads recorded in this period." />
+        <Section title="Tracked submits by form" note="Consenting visitors only.">
+          <RankList items={data.leadsByForm} empty="No tracked submits in this period." />
         </Section>
         <Section title="Devices">
           <RankList items={data.devices} empty="No visits yet." />

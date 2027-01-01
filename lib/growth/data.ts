@@ -53,7 +53,12 @@ export interface GrowthData {
   pageViews: number
   sessions: number
   formStarts: number
+  /** Saved-form events from consenting visitors only. */
   leads: number
+  /** All CRM enquiries and bookings created in the period, regardless of cookie consent. */
+  crmLeads: number
+  crmBookings: number
+  crmBySource: Ranked[]
   phoneClicks: number
   whatsappClicks: number
   ctaClicks: number
@@ -182,7 +187,11 @@ async function loadIntegrations(): Promise<Integration[]> {
 export async function loadGrowthData(days: GrowthPeriod): Promise<GrowthData | null> {
   const ctx = await getSessionContext()
   if (!ctx || !canViewGrowth(ctx.role, ctx.isActive)) return null
+  return buildGrowthData(days)
+}
 
+/** Unauthenticated aggregation. Only call after an access check (see loadGrowthData). */
+export async function buildGrowthData(days: GrowthPeriod): Promise<GrowthData> {
   const since = new Date(Date.now() - days * 86_400_000)
   since.setUTCHours(0, 0, 0, 0)
   const db = createServiceClient()
@@ -206,6 +215,19 @@ export async function loadGrowthData(days: GrowthPeriod): Promise<GrowthData | n
   }
 
   const { data: first } = await db.from("website_events").select("created_at").order("created_at", { ascending: true }).limit(1)
+
+  const crmSources = new Map<string, number>()
+  let crmLeads = 0
+  let crmBookings = 0
+  for (const table of ["leads", "appointments"] as const) {
+    const { data, error } = await db.from(table).select("source").gte("created_at", since.toISOString()).limit(MAX_ROWS)
+    if (error) throw new Error(`Could not load ${table}`)
+    for (const r of (data ?? []) as { source: string | null }[]) {
+      bump(crmSources, `${(r.source || "unknown").replace(/_/g, " ")} · ${table === "leads" ? "enquiry" : "booking"}`)
+    }
+    if (table === "leads") crmLeads = data?.length ?? 0
+    else crmBookings = data?.length ?? 0
+  }
 
   const sessions = new Set<string>()
   const pages = new Map<string, number>()
@@ -250,6 +272,9 @@ export async function loadGrowthData(days: GrowthPeriod): Promise<GrowthData | n
     sessions: sessions.size,
     formStarts: c("form_start"),
     leads: [...counts.entries()].filter(([k]) => isLead(k)).reduce((s, [, v]) => s + v, 0),
+    crmLeads,
+    crmBookings,
+    crmBySource: rank(crmSources, 10),
     phoneClicks: c("phone_click"),
     whatsappClicks: c("whatsapp_click"),
     ctaClicks: c("cta_click"),

@@ -17,7 +17,14 @@ export async function generateMetadata(): Promise<Metadata> {
   try {
     const { doc } = await siteContext()
     const token = (await effectiveAnalytics(doc)).searchConsoleToken
-    return token ? { verification: { google: token } } : {}
+    const bing = process.env.BING_SITE_VERIFICATION?.trim()
+    if (!token && !bing) return {}
+    return {
+      verification: {
+        ...(token ? { google: token } : {}),
+        ...(bing ? { other: { "msvalidate.01": bing } } : {}),
+      },
+    }
   } catch {
     return {}
   }

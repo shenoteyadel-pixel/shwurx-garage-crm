@@ -27,6 +27,8 @@ export interface EnquiryFormProps {
   defaultDetails?: string
   /** editor preview: never submits */
   preview?: boolean
+  /** analytics label for where the form is embedded (e.g. "estimate"); defaults to formId */
+  trackingContext?: string
 }
 
 const MSG = {
@@ -111,7 +113,7 @@ export function EnquiryForm(p: EnquiryFormProps) {
   function onFirstInput() {
     if (started.current) return
     started.current = true
-    track("form_start", { form: p.formId, brand: brand || null, service: service || null })
+    track("form_start", { form: p.formId, form_context: p.trackingContext ?? p.formId, brand: brand || null, service: service || null })
   }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -179,7 +181,7 @@ export function EnquiryForm(p: EnquiryFormProps) {
         // emitConversion is keyed by the durable lead id, so it still counts once.
         emitConversion(json.id, {
           form: "enquiry",
-          formContext: p.formId,
+          formContext: p.trackingContext ?? p.formId,
           brand: brand || null,
           service: service || null,
           token: typeof json.conversionToken === "string" ? json.conversionToken : null,

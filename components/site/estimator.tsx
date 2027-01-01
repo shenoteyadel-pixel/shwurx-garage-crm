@@ -199,6 +199,7 @@ export function Estimator(p: {
                 defaultYear={year}
                 defaultDetails={details}
                 preview={p.preview}
+                trackingContext="estimate"
               />
             )}
           </div>

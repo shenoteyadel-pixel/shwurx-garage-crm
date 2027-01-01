@@ -6,6 +6,7 @@ import { listPublishedArticles } from "@/lib/blog"
 import { liveLocales } from "@/lib/article-model"
 import { LAB_BASE_PATH, labModulePath, liveModules } from "@/lib/automotive-lab/registry"
 import { TOOLS } from "@/lib/tools/catalog"
+import { publishedGuidePaths } from "@/lib/website/guides"
 
 export const revalidate = 3600
 
@@ -31,6 +32,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   for (const b of doc.brands) if (b.visible && !b.seo.noindex) paths.push(`/brands/${b.slug}`)
   for (const s of doc.services) if (s.visible && !s.seo.noindex) paths.push(`/services/${s.slug}`)
   for (const p of doc.pages.custom) if (p.visible && !p.seo.noindex) paths.push(`/pages/${p.slug}`)
+  // Model and fault guides join only after a technician review; drafts stay out.
+  const guidePaths = publishedGuidePaths(new Set(doc.brands.filter((b) => b.visible).map((b) => b.slug)))
+  if (guidePaths.some((p) => p.startsWith("/faults/"))) paths.push("/faults")
+  paths.push(...guidePaths)
 
   // Articles list only the locales that are live; a one-language article has no false alternate.
   const articles: MetadataRoute.Sitemap = (await listPublishedArticles()).flatMap((a) => {

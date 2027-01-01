@@ -19,6 +19,10 @@ function compile(file, imports = {}) {
 const knowledge = compile("lib/knowledge.ts")
 const model = compile("lib/article-model.ts", { "@/lib/knowledge": knowledge })
 const toolsCatalog = compile("lib/tools/catalog.ts")
+const guides = compile("lib/website/guides/index.ts", {
+  "./faults": compile("lib/website/guides/faults.ts"),
+  "./models": compile("lib/website/guides/models.ts"),
+})
 const brands = ["porsche", "bentley", "rolls-royce", "lamborghini", "mercedes-benz", "audi", "lotus", "mclaren", "aston-martin", "ferrari", "maserati", "bugatti", "chevrolet-corvette", "gmc", "range-rover"]
 const services = ["mechanical-repair", "diagnostics", "bodywork", "painting", "online-programming", "offline-programming"]
 const page = (slug, visible = true, noindex = false) => ({ slug, visible, seo: { noindex } })
@@ -37,6 +41,7 @@ function generator(doc, articles = [], publishedAt = null) {
     "@/lib/article-model": model,
     "@/lib/automotive-lab/registry": { LAB_BASE_PATH: "/automotive-lab", labModulePath: (id) => `/automotive-lab/${id}`, liveModules: () => [{ id: "engine" }] },
     "@/lib/tools/catalog": toolsCatalog,
+    "@/lib/website/guides": guides,
   }).default
 }
 function post(slug, locales, status = "published") {

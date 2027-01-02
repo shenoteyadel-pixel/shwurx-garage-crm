@@ -27,8 +27,21 @@ export default async function PassportDetail({ params }: { params: Promise<{ id:
   const { actor } = await requireNetworkActor()
   const s = state()
   const p = s.passports.find((x) => x.id === id)
-  if (!p || !authorize(actor, "passport.view", passportResource(p)).ok) {
-    if (p) denyAndLog(actor, "passport.view", id, "org")
+  if (!p) {
+    return (
+      <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-6 text-sm">
+        <p className="font-medium text-foreground">{`Passport ${id} was not found.`}</p>
+        <p className="text-muted-foreground">
+          The Parts Network preview runs on demo data. Parts created from a marketplace order are kept only until the demo data resets, so this passport may no longer exist.
+        </p>
+        <Link href="/parts-network/passports" className="text-primary underline-offset-2 hover:underline">
+          Back to all passports
+        </Link>
+      </div>
+    )
+  }
+  if (!authorize(actor, "passport.view", passportResource(p)).ok) {
+    denyAndLog(actor, "passport.view", id, "org")
     return <Denied what="this passport" />
   }
   const { canSeeVin, canSeePrice } = scopedData(actor)

@@ -3,7 +3,8 @@
 import Link from "next/link"
 import { useEffect, useId, useRef, useState } from "react"
 import { Camera, CheckCircle2, Loader2, Plus, Trash2, X } from "lucide-react"
-import { emitConversion, track } from "@/lib/site-track"
+import { emitConversion, getAttribution, track } from "@/lib/site-track"
+import { TURNSTILE_SITE_KEY, TurnstileWidget, type TurnstileHandle } from "@/components/site/turnstile-widget"
 import { cleanYearInput, validatePhone, validateVehicleYear } from "@/lib/website/intake-validate"
 
 const MAX_PHOTOS = 5
@@ -72,6 +73,9 @@ const MSG = {
       generic: "We could not send your request. Please try again, or call or WhatsApp us.",
       tooFast: "Please take a moment to check your details, then send again.",
       rate: "We already received several requests from this number. We will contact you shortly.",
+      captcha: "Please complete the security check above, then send again.",
+      captchaDown: "The security check could not load. Please refresh the page, or call or WhatsApp us.",
+      captchaOff: "Online part requests are paused while we finish a security update. Please call or WhatsApp us.",
       preview: "Preview mode — requests are not sent.",
       dryRun: "Test only: the details and photos passed validation but nothing was sent, uploaded or saved.",
     },
@@ -130,6 +134,9 @@ const MSG = {
       generic: "تعذّر إرسال طلبك. يرجى المحاولة مرة أخرى أو الاتصال بنا أو مراسلتنا عبر واتساب.",
       tooFast: "يرجى مراجعة بياناتك ثم الإرسال مرة أخرى.",
       rate: "استلمنا عدة طلبات من هذا الرقم، وسنتواصل معك قريباً.",
+      captcha: "يرجى إكمال التحقق الأمني أعلاه ثم الإرسال مرة أخرى.",
+      captchaDown: "تعذّر تحميل التحقق الأمني. يرجى تحديث الصفحة أو الاتصال بنا أو مراسلتنا عبر واتساب.",
+      captchaOff: "طلبات القطع عبر الإنترنت متوقفة مؤقتاً لإكمال تحديث أمني. يرجى الاتصال بنا أو مراسلتنا عبر واتساب.",
       preview: "وضع المعاينة — لا يتم إرسال الطلبات.",
       dryRun: "اختبار فقط: اجتازت البيانات والصور التحقق لكن لم يُرسل أو يُرفع أو يُحفظ شيء.",
     },
@@ -179,6 +186,16 @@ async function preparePhoto(file: File): Promise<File> {
 const VIN_RE = /^[A-Z0-9]{6,20}$/
 const PN_RE = /^[A-Z0-9][A-Z0-9 ./-]{1,39}$/
 
+/** The page on this site that led here (e.g. a fault or model guide), path only. */
+function sameOriginReferrerPath(): string {
+  try {
+    const r = new URL(document.referrer)
+    return r.origin === window.location.origin ? r.pathname : ""
+  } catch {
+    return ""
+  }
+}
+
 export function PartsRequestForm(p: PartsRequestFormProps) {
   const m = MSG[p.lang]
   const uid = useId()
@@ -211,6 +228,8 @@ export function PartsRequestForm(p: PartsRequestFormProps) {
   const [notice, setNotice] = useState<string | null>(null)
   const [status, setStatus] = useState<"idle" | "sending" | "done">("idle")
   const [trackingCode, setTrackingCode] = useState<string | null>(null)
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null)
+  const turnstile = useRef<TurnstileHandle>(null)
 
   const photosRef = useRef(photos)
   photosRef.current = photos
@@ -322,6 +341,9 @@ export function PartsRequestForm(p: PartsRequestFormProps) {
     body.set("items", JSON.stringify(cleanItems.map(({ key: _key, ...rest }) => rest)))
     body.set("details", v("details"))
     body.set("submitPath", window.location.pathname)
+    body.set("fromPath", sameOriginReferrerPath())
+    body.set("attribution", JSON.stringify(getAttribution()))
+    if (captchaToken) body.set("cf-turnstile-response", captchaToken)
     photos.forEach((x) => body.append("photos", x.file, x.file.name))
 
     setStatus("sending")
@@ -345,6 +367,11 @@ export function PartsRequestForm(p: PartsRequestFormProps) {
         return
       }
       setStatus("idle")
+      // Tokens are single-use: every failed attempt needs a fresh check.
+      turnstile.current?.reset()
+      if (json.fields?.form === "captcha") return setFormError(m.e.captcha)
+      if (json.fields?.form === "captcha_unreachable") return setFormError(m.e.captchaDown)
+      if (json.fields?.form === "captcha_unconfigured") return setFormError(m.e.captchaOff)
       if (res.status === 413) {
         setErrors({ photos: m.e.tooLarge })
         setFormError(m.e.summary)
@@ -618,6 +645,14 @@ export function PartsRequestForm(p: PartsRequestFormProps) {
         </fieldset>
       </div>
 
+      <TurnstileWidget
+        ref={turnstile}
+        action="parts_request"
+        lang={p.lang}
+        onToken={setCaptchaToken}
+        onError={() => setFormError(m.e.captchaDown)}
+      />
+
       <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
         {p.privacyNote}{" "}
         <Link href={p.privacyHref} className="underline underline-offset-4 hover:text-foreground">
@@ -627,7 +662,7 @@ export function PartsRequestForm(p: PartsRequestFormProps) {
 
       <button
         type="submit"
-        disabled={status === "sending" || processing}
+        disabled={status === "sending" || processing || (!!TURNSTILE_SITE_KEY && !captchaToken && !p.preview)}
         className="mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary px-6 text-base font-semibold text-primary-foreground transition hover:opacity-90 disabled:opacity-60 sm:w-auto"
       >
         {status === "sending" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}

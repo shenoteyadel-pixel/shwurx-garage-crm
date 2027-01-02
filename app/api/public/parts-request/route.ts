@@ -5,7 +5,9 @@ import { preflight, jsonWithCors } from "@/lib/public-cors"
 import { notifyByPermission } from "@/lib/actions-notifications"
 import { getPublishedDocumentStrict } from "@/lib/website/store"
 import { intakeIsDryRun, normalizePhone } from "@/lib/website/intake-guard"
-import { publicPath } from "@/lib/website/intake-attribution"
+import { publicPath, sanitizeTouch } from "@/lib/website/intake-attribution"
+import { clientIp, hashIp, turnstileConfigured, verifyTurnstile } from "@/lib/website/turnstile"
+import { partsFingerprint, parseAttributionField } from "@/lib/website/parts-intake"
 import { matchExistingCustomer } from "@/lib/website/customer-match"
 import { sendRequestStageEmail } from "@/lib/website/request-emails"
 import {
@@ -148,6 +150,17 @@ export async function POST(request: Request) {
     if (brandRaw && !brand) errors.brand = "unknown"
     if (Object.keys(errors).length) return reply(request, "invalid", 400, { fields: errors })
 
+    // Verified after field validation so a typo does not burn the one-time token.
+    // Production fails closed without keys; previews verify only when keys exist.
+    const ip = clientIp(request)
+    if (!dryRun || turnstileConfigured()) {
+      const captcha = await verifyTurnstile(form.get("cf-turnstile-response"), ip, { action: "parts_request" })
+      if (captcha === "unconfigured") return reply(request, "unavailable", 503, { fields: { form: "captcha_unconfigured" } })
+      if (captcha !== "ok") {
+        return reply(request, "invalid", 400, { fields: { form: captcha === "unreachable" ? "captcha_unreachable" : "captcha" } })
+      }
+    }
+
     // Preview / non-production: fully validated, nothing stored, nothing uploaded.
     if (dryRun) return reply(request, "dry_run", 200, { id: null, trackingCode: null })
 
@@ -159,6 +172,32 @@ export async function POST(request: Request) {
       .eq("metadata->>phone_digits", phoneDigits)
       .gte("created_at", since)
     if ((count ?? 0) >= 3) return reply(request, "rate_limited", 429)
+
+    const ipHash = hashIp(ip)
+    if (ipHash) {
+      const { count: ipCount } = await svc
+        .from("leads")
+        .select("id", { count: "exact", head: true })
+        .eq("metadata->>ip_hash", ipHash)
+        .gte("created_at", since)
+      if ((ipCount ?? 0) >= 5) return reply(request, "rate_limited", 429)
+    }
+
+    // Same person asking for the same part again within a day: return the open request.
+    const fingerprint = partsFingerprint({ phoneDigits, brand: brand?.slug ?? null, model, partNumber, items, details })
+    const { data: repeat } = await svc
+      .from("leads")
+      .select("id, metadata")
+      .eq("metadata->>fingerprint", fingerprint)
+      .gte("created_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
+      .limit(1)
+      .maybeSingle()
+    if (repeat) {
+      const code = (repeat.metadata as { tracking_code?: string } | null)?.tracking_code ?? null
+      return reply(request, "duplicate", 200, { id: repeat.id, trackingCode: code })
+    }
+
+    const attribution = parseAttributionField(form.get("attribution"))
 
     for (let i = 0; i < photos.length; i++) {
       const p = photos[i]
@@ -195,6 +234,11 @@ export async function POST(request: Request) {
       photos: uploaded,
       matched_customer_id: matchedCustomerId,
       submit_path: publicPath(form.get("submitPath")),
+      from_path: publicPath(form.get("fromPath")),
+      ip_hash: ipHash,
+      fingerprint,
+      first_touch: sanitizeTouch(attribution.first),
+      latest_touch: sanitizeTouch(attribution.latest),
     }
 
     const message = [

@@ -75,6 +75,15 @@ export function dayOffFor(
   return null
 }
 
+/** An unpaid holiday covering this employee on this day: they are not expected at work, but the day is not paid. */
+export function unpaidHolidayFor(cal: WorkCalendar, userId: string, role: string, day: string): Holiday | null {
+  return (
+    cal.holidays.find(
+      (h) => !h.paid && day >= h.start_date && day <= h.end_date && holidayApplies(h, userId, role),
+    ) ?? null
+  )
+}
+
 export async function loadWorkCalendar(admin: SupabaseClient, from: string, to: string): Promise<WorkCalendar> {
   const [hRes, sRes, eRes] = await Promise.all([
     admin

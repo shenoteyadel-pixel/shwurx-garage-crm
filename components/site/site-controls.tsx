@@ -97,6 +97,52 @@ export function SiteControls({ className }: { className?: string }) {
   )
 }
 
+const iconButton =
+  "inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border text-sm font-semibold text-foreground/80 transition hover:bg-accent hover:text-foreground"
+
+/** Single-button language and theme switches that fit inside the one-line desktop header. */
+export function CompactSiteControls({ className }: { className?: string }) {
+  const { lang, setLang, dict } = useI18n()
+  const { resolvedTheme, setTheme } = useTheme()
+  const [mounted, setMounted] = React.useState(false)
+  React.useEffect(() => setMounted(true), [])
+  const isDark = mounted ? resolvedTheme === "dark" : true
+  const nextLang: Locale = lang === "en" ? "ar" : "en"
+
+  return (
+    <div className={cn("flex items-center gap-2", className)}>
+      <button
+        type="button"
+        onClick={() => setLang(nextLang)}
+        aria-label={nextLang === "ar" ? dict.controls.arabic : dict.controls.english}
+        title={nextLang === "ar" ? dict.controls.arabic : dict.controls.english}
+        className={iconButton}
+      >
+        {nextLang === "ar" ? (
+          <span lang="ar" style={{ fontFamily: "var(--font-arabic), system-ui, sans-serif" }}>
+            ع
+          </span>
+        ) : (
+          "EN"
+        )}
+      </button>
+      <button
+        type="button"
+        onClick={() => setTheme(isDark ? "light" : "dark")}
+        aria-label={isDark ? dict.controls.light : dict.controls.dark}
+        title={isDark ? dict.controls.light : dict.controls.dark}
+        className={iconButton}
+      >
+        {isDark ? (
+          <Sun className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
+        ) : (
+          <Moon className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
+        )}
+      </button>
+    </div>
+  )
+}
+
 /** Full-width labelled controls for the mobile menu. */
 export function SiteControlsStacked() {
   const { dict } = useI18n()

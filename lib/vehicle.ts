@@ -77,7 +77,7 @@ export const BODY_TYPES: { value: BodyType; label: string }[] = [
 ]
 
 function normalize(s: string | null | undefined): string {
-  return (s || "").toLowerCase().replace(/[^a-z0-9]/g, "")
+  return (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "")
 }
 
 // Optional model suggestions per make for the intake combobox (free text still allowed).
@@ -175,6 +175,8 @@ export type VehicleProfile =
 // Normalize free text to a spaced, lowercase, alphanumeric string ("C-Class" -> "c class").
 function normText(s: string | null | undefined): string {
   return (s || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .replace(/\s+/g, " ")
@@ -401,10 +403,12 @@ const PROFILE_FROM_BODY: Record<BodyType, VehicleProfile> = {
 function findMakeDef(make: string | null | undefined): MakeDef | undefined {
   const key = compact(make)
   if (!key) return undefined
-  // Exact alias match first, then a contains match for compound inputs.
+  // Exact alias match first, then a contains match for compound inputs
+  // ("mercedes benz amg"). Short aliases are exact-only: "mb" sits inside
+  // "lamborghini" and turned every Lamborghini into a Mercedes.
   return (
     VEHICLE_DB.find((m) => m.aliases.includes(key) || compact(m.canonical) === key) ||
-    VEHICLE_DB.find((m) => m.aliases.some((a) => key.includes(a)))
+    VEHICLE_DB.find((m) => m.aliases.some((a) => a.length >= 4 && key.includes(a)))
   )
 }
 

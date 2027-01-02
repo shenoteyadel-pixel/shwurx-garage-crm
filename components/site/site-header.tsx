@@ -52,17 +52,17 @@ export function SiteHeader({
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:h-20 lg:px-6 xl:max-w-screen-2xl xl:gap-2 2xl:gap-3">
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:h-[72px] lg:px-6 xl:max-w-none xl:gap-3 xl:px-5 2xl:max-w-[1760px] 2xl:gap-8 2xl:px-10">
         <Link href={homeHref} className="shrink-0" aria-label="SHWURX Auto Service Center">
           {logo ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={logo.url} alt={logo.alt} className="h-10 w-auto max-w-40 object-contain sm:h-12 sm:max-w-44" />
+            <img src={logo.url} alt={logo.alt} className="h-10 w-auto max-w-40 object-contain sm:h-11 sm:max-w-44" />
           ) : (
-            <BrandLogo variant="mark" className="h-10 sm:h-12 xl:h-9 2xl:h-11" />
+            <BrandLogo variant="mark" className="h-9 sm:h-10 xl:h-9 2xl:h-11" />
           )}
         </Link>
 
-        <nav aria-label="Main" className="ms-auto hidden min-w-0 items-center xl:flex">
+        <nav aria-label="Main" className="hidden min-w-0 flex-1 items-center justify-center gap-x-2 xl:flex 2xl:gap-x-4 min-[1760px]:gap-x-6">
           {[...nav, ...more].map((l) => {
             const active = isActive(l.href)
             return (
@@ -71,42 +71,48 @@ export function SiteHeader({
                 href={l.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative flex h-20 items-center whitespace-nowrap px-1 text-xs font-semibold transition 2xl:px-2.5 2xl:text-[13px]",
-                  active ? "text-primary" : "text-foreground/80 hover:text-foreground",
+                  "relative flex h-[72px] items-center whitespace-nowrap text-[13px] font-medium transition-colors min-[1760px]:text-sm",
+                  active ? "text-primary" : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {l.label}
-                {active && <span className="absolute inset-x-1 bottom-0 h-1 rounded-t-full bg-primary 2xl:inset-x-2.5" />}
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-primary transition-opacity",
+                    active ? "opacity-100" : "opacity-0",
+                  )}
+                />
               </Link>
             )
           })}
         </nav>
 
-        <div className="ms-auto flex items-center gap-2 xl:ms-2 xl:gap-1.5 2xl:ms-3 2xl:gap-2">
-          <div className="hidden items-center gap-1.5 xl:flex 2xl:gap-2">
+        <div className="ms-auto flex shrink-0 items-center gap-2 xl:ms-0 2xl:gap-3">
+          <div className="hidden items-center gap-0.5 border-e border-border pe-2 xl:flex 2xl:gap-1 2xl:pe-3">
             <Link
               href={trackHref}
               aria-label={trackLabel}
               title={trackLabel}
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-border text-foreground/80 2xl:h-10 2xl:w-10 transition hover:bg-accent hover:text-foreground"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
-              <Search className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
+              <Search className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
             </Link>
             <Link
               href={loginHref}
               aria-label={loginLabel}
               title={loginLabel}
               onClick={() => track("cta_click", { label: "customer_login_header" })}
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-border text-foreground/80 2xl:h-10 2xl:w-10 transition hover:bg-accent hover:text-foreground"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
-              <UserRound className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
+              <UserRound className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
             </Link>
             <CompactSiteControls />
           </div>
           <Link
             href={enquireHref}
             onClick={() => track("cta_click", { label: "enquire_header" })}
-            className="hidden h-11 items-center gap-2 whitespace-nowrap rounded-lg bg-primary px-5 text-sm font-bold text-primary-foreground shadow-sm transition hover:opacity-90 sm:inline-flex xl:h-9 xl:px-3 2xl:h-10 2xl:px-4"
+            className="hidden h-11 items-center gap-2 whitespace-nowrap rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition hover:opacity-90 sm:inline-flex xl:h-10 xl:px-3.5 xl:text-[13px] 2xl:px-5 2xl:text-sm"
           >
             <CalendarCheck className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
             {enquireLabel}

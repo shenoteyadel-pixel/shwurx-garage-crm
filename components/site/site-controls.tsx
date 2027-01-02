@@ -98,7 +98,7 @@ export function SiteControls({ className }: { className?: string }) {
 }
 
 const iconButton =
-  "inline-flex h-10 w-10 xl:h-9 xl:w-9 2xl:h-10 2xl:w-10 items-center justify-center rounded-lg border border-border text-sm font-semibold text-foreground/80 transition hover:bg-accent hover:text-foreground"
+  "inline-flex h-9 w-9 items-center justify-center rounded-full text-[13px] font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 
 /** Single-button language and theme switches that fit inside the one-line desktop header. */
 export function CompactSiteControls({ className }: { className?: string }) {
@@ -110,10 +110,10 @@ export function CompactSiteControls({ className }: { className?: string }) {
   const nextLang: Locale = lang === "en" ? "ar" : "en"
 
   return (
-    <div className={cn("flex items-center gap-2", className)}>
-      <button
-        type="button"
-        onClick={() => setLang(nextLang)}
+  <div className={cn("flex items-center gap-1", className)}>
+  <button
+  type="button"
+  onClick={() => setLang(nextLang)}
         aria-label={nextLang === "ar" ? dict.controls.arabic : dict.controls.english}
         title={nextLang === "ar" ? dict.controls.arabic : dict.controls.english}
         className={iconButton}

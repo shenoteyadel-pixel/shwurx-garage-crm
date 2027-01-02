@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { dayOffFor, EMPTY_CALENDAR, type WorkCalendar } from "@/lib/holidays"
+import { dayOffFor, EMPTY_CALENDAR, excusesFor, type WorkCalendar } from "@/lib/holidays"
+import { approvedMinutes, FULL_DAY_KINDS, PARTIAL_KINDS } from "@/lib/excuses"
 
 export const TZ = "Asia/Dubai"
 const TZ_OFFSET = "+04:00"
@@ -41,6 +42,10 @@ export interface PayrollLine {
   absenceDeduction: number
   lateMinutes: number
   lateDeduction: number
+  /** Approved unpaid leave days and unpaid part-day minutes. */
+  unpaidLeaveDays: number
+  unpaidMinutes: number
+  unpaidDeduction: number
   missingCheckout: number
   totalDeduction: number
   net: number
@@ -91,6 +96,14 @@ export interface EmployeeSummary {
   /** Holidays / days off the employee still worked, and the hours logged on them. */
   offDayWorked: number
   offDayWorkedMinutes: number
+  /** Full days covered by an approved paid / leave-balance excuse (no deduction). */
+  excusedDays: number
+  /** Full days approved as unpaid leave: one day's pay each, never the absence penalty. */
+  unpaidLeaveDays: number
+  /** Late minutes waived by an approved excuse (no late fine). */
+  excusedLateMinutes: number
+  /** Part-day minutes approved as unpaid: deducted at the per-minute rate instead of a fine. */
+  unpaidMinutes: number
 }
 
 export const DEFAULT_ATTENDANCE_SETTINGS: AttendanceSettings = {
@@ -251,6 +264,22 @@ export function buildSummaries(
       eligibleDays: 0,
       offDayWorked: 0,
       offDayWorkedMinutes: 0,
+      excusedDays: 0,
+      unpaidLeaveDays: 0,
+      excusedLateMinutes: 0,
+      unpaidMinutes: 0,
+    }
+    /** Applies an approved full-day excuse; returns false when there is none. */
+    const coverFullDay = (day: string): boolean => {
+      const e = excusesFor(cal, st.id, day).find((x) => FULL_DAY_KINDS.includes(x.kind))
+      if (!e) return false
+      if (e.pay_treatment === "unpaid") sum.unpaidLeaveDays++
+      else {
+        sum.excusedDays++
+        if (e.kind === "sick_leave") sum.sick++
+        else sum.leave++
+      }
+      return true
     }
     const joined = st.start_date || (st.created_at ? localDate(new Date(st.created_at)) : "")
     const trackingStart = joined > s.attendance_start_date ? joined : s.attendance_start_date
@@ -264,7 +293,7 @@ export function buildSummaries(
       }
       const r = recs.get(day)
       if (!r) {
-        if (!dayOff && day < today && day >= trackingStart) sum.absent++
+        if (!dayOff && day < today && day >= trackingStart && !coverFullDay(day)) sum.absent++
         continue
       }
       if (dayOff && r.check_in_at && r.status !== "leave" && r.status !== "sick") {
@@ -282,11 +311,24 @@ export function buildSummaries(
       if (r.status === "leave") sum.leave++
       else if (r.status === "sick") sum.sick++
       else if (r.status === "absent") {
-        if (!dayOff) sum.absent++
+        if (!dayOff && !coverFullDay(day)) sum.absent++
       } else if (r.status === "off") continue
       else if (r.check_in_at) {
         sum.present++
-        const late = lateMinutesFor(r.check_in_at, s, st.id)
+        const dayExcuses = excusesFor(cal, st.id, day)
+        const rawLate = lateMinutesFor(r.check_in_at, s, st.id)
+        const lateExcuse = dayExcuses.find((x) => x.kind === "late_arrival")
+        const waived = lateExcuse ? Math.min(rawLate, approvedMinutes(lateExcuse)) : 0
+        const late = rawLate - waived
+        if (waived > 0) {
+          sum.excusedLateMinutes += waived
+          if (lateExcuse?.pay_treatment === "unpaid") sum.unpaidMinutes += waived
+        }
+        for (const x of dayExcuses) {
+          if (x.kind !== "late_arrival" && PARTIAL_KINDS.includes(x.kind) && x.pay_treatment === "unpaid") {
+            sum.unpaidMinutes += approvedMinutes(x)
+          }
+        }
         // A saved "late" status from a self check-in can be out of date after the late rule changes,
         // so only a manual "late" mark counts without late minutes.
         if (late > 0 || (r.status === "late" && r.source === "manual")) {
@@ -332,7 +374,9 @@ export function buildPayroll(
     const dailyRate = fullSalary / basisDays
     const absenceDeduction = round2(sum.absent * s.absence_deduction_days * dailyRate)
     const lateDeduction = s.late_deduction_enabled ? round2(sum.lateFee) : 0
-    const totalDeduction = Math.min(salary, round2(absenceDeduction + lateDeduction))
+    const perMinute = dailyRate / Math.max(1, shiftMinutes(s))
+    const unpaidDeduction = round2(sum.unpaidLeaveDays * dailyRate + sum.unpaidMinutes * perMinute)
+    const totalDeduction = Math.min(salary, round2(absenceDeduction + lateDeduction + unpaidDeduction))
     return {
       userId: sum.userId,
       name: sum.name,
@@ -346,6 +390,9 @@ export function buildPayroll(
       absenceDeduction,
       lateMinutes: sum.lateMinutes,
       lateDeduction,
+      unpaidLeaveDays: sum.unpaidLeaveDays,
+      unpaidMinutes: sum.unpaidMinutes,
+      unpaidDeduction,
       missingCheckout: sum.missingCheckout,
       totalDeduction,
       net: round2(salary - totalDeduction),

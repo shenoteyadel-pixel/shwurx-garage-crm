@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { redirect } from "next/navigation"
-import { CalendarDays } from "lucide-react"
+import { CalendarDays, FileText } from "lucide-react"
 import { createClient, createServiceClient } from "@/lib/supabase/server"
 import { loadWorkCalendar } from "@/lib/holidays"
 import { getShellUser } from "@/lib/shell-user"
@@ -88,8 +88,15 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   return (
     <AppShell user={shellUser}>
       <div className="mx-auto max-w-6xl">
-        {(canViewAll || canManage) && (
-          <div className="flex justify-end px-4 pt-4 md:px-8">
+        <div className="flex justify-end gap-2 px-4 pt-4 md:px-8">
+          <Link
+            href="/attendance/excuses"
+            className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm text-foreground hover:bg-accent"
+          >
+            <FileText className="h-4 w-4" aria-hidden="true" />
+            Excuse requests
+          </Link>
+          {(canViewAll || canManage) && (
             <Link
               href="/attendance/holidays"
               className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm text-foreground hover:bg-accent"
@@ -97,8 +104,8 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
               <CalendarDays className="h-4 w-4" aria-hidden="true" />
               Holidays
             </Link>
-          </div>
-        )}
+          )}
+        </div>
         <AttendanceView
           me={{ id: ctx.userId, name: ctx.name }}
           faceIdDevices={faceIdDevices}

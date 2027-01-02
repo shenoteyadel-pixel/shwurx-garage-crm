@@ -63,10 +63,42 @@ export const readDocumentRow = cache(
   },
 )
 
-export async function readRevision(id: number): Promise<WebsiteDocument | null> {
+async function fetchRevision(id: number): Promise<WebsiteDocument | null> {
   const svc = createServiceClient()
-  const { data } = await svc.from("website_revisions").select("document").eq("id", id).maybeSingle()
+  const { data, error } = await svc.from("website_revisions").select("document").eq("id", id).maybeSingle()
+  if (error) throw new Error(`revision #${id}: ${error.code ?? ""} ${error.message}`.trim())
   return data ? normalizeDocument(data.document) : null
+}
+
+export async function readRevision(id: number): Promise<WebsiteDocument | null> {
+  try {
+    return await fetchRevision(id)
+  } catch (e) {
+    console.error(`[website] ${(e as Error).message}`)
+    return null
+  }
+}
+
+const REVISION_RETRY_DELAYS_MS = [0, 250, 750]
+
+/**
+ * A published revision is immutable, so a failed read is transient (network or
+ * pool hiccup). Retry with short backoff and keep the real cause for the logs.
+ */
+export async function readPublishedRevision(id: number): Promise<WebsiteDocument> {
+  let cause = "row not found"
+  for (const delay of REVISION_RETRY_DELAYS_MS) {
+    if (delay) await new Promise((r) => setTimeout(r, delay))
+    try {
+      const doc = await fetchRevision(id)
+      if (doc) return doc
+      cause = "row not found"
+    } catch (e) {
+      cause = (e as Error).message
+    }
+  }
+  console.error(`[website] published revision #${id} unreadable after ${REVISION_RETRY_DELAYS_MS.length} attempts: ${cause}`)
+  throw new PublishedReadError(`Published revision #${id} could not be read`)
 }
 
 /**
@@ -120,9 +152,7 @@ const getPublished = cache(async (): Promise<{ doc: WebsiteDocument; source: Doc
   // publication that may exist.
   if (error) throw new PublishedReadError(`Website content unavailable: ${error}`)
   if (available && row?.published_revision_id) {
-    let doc = await readRevision(row.published_revision_id).catch(() => null)
-    if (!doc) doc = await readRevision(row.published_revision_id).catch(() => null)
-    if (!doc) throw new PublishedReadError(`Published revision #${row.published_revision_id} could not be read`)
+    const doc = await readPublishedRevision(row.published_revision_id)
     return { doc, source: "published", available }
   }
   const legacy = await legacyDocument()

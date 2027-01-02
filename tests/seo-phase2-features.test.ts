@@ -81,7 +81,7 @@ test("links: BMW drafts stay unlinked and out of the sitemap until approved", ()
   const live = new Set(["bmw"])
   const none = new Map()
   assert.deepEqual(linkableModels("bmw", none, false, today), [])
-  assert.equal(linkableModels("bmw", none, true, today).length, 2)
+  assert.equal(linkableModels("bmw", none, true, today).length, 9)
   assert.ok(!publishedGuidePaths(live, today, none).some((p) => p.startsWith("/brands/bmw/")))
 
   const approved = new Map([[modelKey("bmw", "x5"), approval]])

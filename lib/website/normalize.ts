@@ -1,8 +1,10 @@
 import type { MediaSource, WebsiteDocument } from "./types"
-import { brandHeroId } from "./seed-brands"
+import { brandHeroId, POST_LAUNCH_BRANDS, seedBrands } from "./seed-brands"
 import { applyAdvancedServicesSeed } from "./seed-catalog"
 import {
   blankTeamMember,
+  BMW_BRAND_SEED,
+  logoMedia,
   BRAND_HERO_SEED,
   brandHeroMedia,
   HERO_CONCEPT_ID,
@@ -335,8 +337,30 @@ export function normalizeDocument(input: unknown, drops?: string[]): WebsiteDocu
   applyIdentitySeed(doc)
   applyAdvancedServicesSeed(doc)
   applyToolsNavSeed(doc)
+  applyPostLaunchBrandSeed(doc)
   doc.schemaVersion = 1
   return doc
+}
+
+/**
+ * Once-only: saved documents receive post-launch brands (BMW) HIDDEN, plus
+ * their logo. Nothing goes public until the owner makes the brand visible and
+ * publishes. After the marker is recorded, deleting the brand sticks.
+ */
+export function applyPostLaunchBrandSeed(doc: WebsiteDocument) {
+  if (doc.appliedSeeds.includes(BMW_BRAND_SEED)) return
+  const slugs = new Set(doc.brands.map((b) => b.slug))
+  const mediaIds = new Set(doc.media.map((m) => m.id))
+  const seeds = seedBrands()
+  const logos = logoMedia()
+  for (const slug of POST_LAUNCH_BRANDS) {
+    const brand = seeds.find((b) => b.slug === slug)
+    if (!brand) continue
+    if (!slugs.has(slug)) doc.brands.push({ ...brand, visible: false })
+    const logo = logos.find((l) => l.id === brand.logoId)
+    if (logo && !mediaIds.has(logo.id)) doc.media.push(logo)
+  }
+  doc.appliedSeeds.push(BMW_BRAND_SEED)
 }
 
 /**

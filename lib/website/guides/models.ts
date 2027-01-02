@@ -181,4 +181,62 @@ export const MODELS: ModelGuide[] = [
     seo: seo("Rolls-Royce Cullinan", "رولز رويس كولينان", "Air suspension, electrical diagnosis and paint.", "التعليق الهوائي وتشخيص الكهرباء والطلاء."),
     review: null,
   },
+  {
+    brandSlug: "bmw",
+    slug: "x5",
+    name: t("BMW X5", "بي إم دبليو X5"),
+    years: "2019+",
+    summary: t(
+      "This page covers the fourth-generation X5 (G05, from 2019), including plug-in hybrid versions. It uses an 8-speed Steptronic automatic with xDrive all-wheel drive, and some cars have two-axle air suspension.",
+      "تغطي هذه الصفحة الجيل الرابع من X5 (G05 من 2019) بما فيه النسخ الهجينة القابلة للشحن. يستخدم ناقل Steptronic أوتوماتيكياً بثماني سرعات مع دفع رباعي xDrive، وبعض السيارات مزودة بتعليق هوائي على المحورين.",
+    ),
+    systems: [
+      sys("s1", "Battery and energy management", "البطارية وإدارة الطاقة", "The X5 tracks battery health closely. We test the battery and charging, and register a new battery after replacement.", "يتابع X5 حالة البطارية عن قرب. نختبر البطارية والشحن ونسجّل البطارية الجديدة بعد الاستبدال."),
+      sys("s2", "Cooling in Dubai heat", "التبريد في حرارة دبي", "Coolant loss or high temperatures are checked with a pressure test before any parts are replaced.", "نفحص فقدان سائل التبريد أو ارتفاع الحرارة باختبار الضغط قبل استبدال أي قطعة."),
+      sys("s3", "Air suspension (where fitted)", "التعليق الهوائي (إن وجد)", "On cars with air suspension we check each corner's height and leak-test the system before replacing springs or the compressor.", "في السيارات المزودة بتعليق هوائي نفحص ارتفاع كل زاوية ونختبر التسرب قبل استبدال النوابض أو الضاغط."),
+    ],
+    checks: [
+      t("Full scan of all control units", "فحص شامل لكل وحدات التحكم"),
+      t("Battery and charging system test", "اختبار البطارية ونظام الشحن"),
+      t("Cooling system pressure test", "اختبار ضغط نظام التبريد"),
+      t("Brake wear, including sensors and discs", "فحص تآكل الفرامل بما فيها الحساسات والأقراص"),
+    ],
+    serviceSlugs: ["diagnostics", "mechanical-repair", "online-programming"],
+    faultSlugs: ["battery-drain", "overheating-coolant-loss", "engine-warning-light"],
+    faqs: [
+      faq("f1", "Does a new battery need registering on the X5?", "هل تحتاج البطارية الجديدة إلى تسجيل في X5؟", "Yes. The new battery is registered to the energy management system so it charges correctly. We do this when we replace it.", "نعم. تُسجّل البطارية الجديدة في نظام إدارة الطاقة لتُشحن بشكل صحيح. نقوم بذلك عند الاستبدال."),
+      faq("f2", "Do you service plug-in hybrid X5 models?", "هل تخدمون نسخ X5 الهجينة القابلة للشحن؟", "Yes, subject to inspection. High-voltage work needs isolation steps and trained technicians, and we read the hybrid system data first.", "نعم، بحسب الفحص. العمل على الجهد العالي يتطلب إجراءات عزل وفنيين مدربين، ونقرأ بيانات النظام الهجين أولاً."),
+    ],
+    seo: seo("BMW X5", "بي إم دبليو X5", "Battery, cooling and air suspension checks.", "فحوصات البطارية والتبريد والتعليق الهوائي."),
+    review: null,
+  },
+  {
+    brandSlug: "bmw",
+    slug: "5-series",
+    name: t("BMW 5 Series", "بي إم دبليو الفئة الخامسة"),
+    years: "2017+",
+    summary: t(
+      "This page covers the seventh-generation 5 Series (G30, 2017 to 2023) and the current generation, including plug-in hybrid versions. Most cars use an 8-speed Steptronic automatic, with rear-wheel drive or xDrive.",
+      "تغطي هذه الصفحة الجيل السابع من الفئة الخامسة (G30 من 2017 إلى 2023) والجيل الحالي بما فيه النسخ الهجينة القابلة للشحن. تستخدم معظم السيارات ناقل Steptronic أوتوماتيكياً بثماني سرعات مع دفع خلفي أو xDrive.",
+    ),
+    systems: [
+      sys("s1", "Oil leaks and gaskets", "تسرب الزيت والحشوات", "Heat ages gaskets and seals. We clean and trace a leak to its source before quoting a repair.", "الحرارة تُضعف الحشوات والموانع. ننظف ونتتبع التسرب إلى مصدره قبل تقديم عرض الإصلاح."),
+      sys("s2", "Gearbox behaviour", "سلوك ناقل الحركة", "Harsh or delayed shifts are checked with live data and fluid condition before any gearbox work.", "نفحص التعشيق القاسي أو المتأخر بالبيانات الحية وحالة الزيت قبل أي عمل على ناقل الحركة."),
+      sys("s3", "Coding after repairs", "الترميز بعد الإصلاح", "Some replaced modules, lights or sensors need coding. We confirm what your car needs during assessment.", "بعض الوحدات أو الأضواء أو الحساسات المستبدلة تحتاج إلى ترميز. نؤكد ما تحتاجه سيارتك أثناء التقييم."),
+    ],
+    checks: [
+      t("Full scan of all control units", "فحص شامل لكل وحدات التحكم"),
+      t("Oil leak inspection", "فحص تسرب الزيت"),
+      t("Gearbox live-data check", "فحص ناقل الحركة بالبيانات الحية"),
+      t("Battery and charging system test", "اختبار البطارية ونظام الشحن"),
+    ],
+    serviceSlugs: ["diagnostics", "mechanical-repair", "online-programming"],
+    faultSlugs: ["engine-warning-light", "gearbox-harsh-shifting", "battery-drain"],
+    faqs: [
+      faq("f1", "Can you code new parts on my 5 Series?", "هل يمكنكم ترميز القطع الجديدة في الفئة الخامسة؟", "In many cases, yes. It depends on the part and the model year, which we confirm during assessment.", "في حالات كثيرة نعم. يعتمد ذلك على القطعة وسنة الصنع، ونؤكده أثناء التقييم."),
+      faq("f2", "Is SHWURX a BMW dealer?", "هل شوركس وكيل بي إم دبليو؟", "No. SHWURX is an independent service center. We explain what we find and quote before any work.", "لا. شوركس مركز خدمة مستقل. نشرح ما نجده ونقدّم عرض السعر قبل أي عمل."),
+    ],
+    seo: seo("BMW 5 Series", "بي إم دبليو الفئة الخامسة", "Oil leak, gearbox and coding checks.", "فحوصات تسرب الزيت وناقل الحركة والترميز."),
+    review: null,
+  },
 ]

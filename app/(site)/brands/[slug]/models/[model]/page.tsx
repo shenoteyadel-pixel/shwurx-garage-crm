@@ -2,7 +2,9 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { buildMetadata, localePath, pick, siteContext, SITE_URL } from "@/lib/website/render"
 import { buildBreadcrumbs, businessId, jsonLdString, websiteId } from "@/lib/website/structured-data"
-import { faultPath, getFault, getModel, guideSeo, isReviewed, modelPath } from "@/lib/website/guides"
+import { faultPath, getFault, getModel, guideSeo, isReviewed, linkableModels, modelKey, modelPath, resolveReview } from "@/lib/website/guides"
+import { Breadcrumbs } from "@/components/site/breadcrumbs"
+import { getGuideApprovals } from "@/lib/website/guides/approvals"
 import { FaqList } from "@/components/site/faq-list"
 import { BulletSection, CardSection, DraftNotice, GuideActions, LinkList } from "@/components/site/guide-sections"
 
@@ -16,18 +18,20 @@ async function load(params: Params) {
   const ctx = await siteContext()
   // A model page never outlives its brand page.
   const brand = ctx.doc.brands.find((b) => b.slug === slug && b.visible)
-  return { ...ctx, guide: brand ? guide : undefined, brand }
+  const review = guide ? resolveReview(guide.review, await getGuideApprovals(), modelKey(guide.brandSlug, guide.slug)) : null
+  return { ...ctx, guide: brand ? guide : undefined, brand, review }
 }
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
-  const { doc, lang, preview, guide } = await load(params)
+  const { doc, lang, preview, guide, review } = await load(params)
   if (!guide) return {}
-  return buildMetadata(doc, lang, modelPath(guide.brandSlug, guide.slug), guideSeo(guide.seo, guide.review), preview)
+  return buildMetadata(doc, lang, modelPath(guide.brandSlug, guide.slug), guideSeo(guide.seo, review), preview)
 }
 
 export default async function ModelPage({ params }: { params: Params }) {
-  const { doc, lang, guide, brand } = await load(params)
+  const { doc, lang, preview, guide, brand, review } = await load(params)
   if (!guide || !brand) notFound()
+  const siblings = linkableModels(brand.slug, await getGuideApprovals(), preview).filter((m) => m.slug !== guide.slug)
   const ar = lang === "ar"
   const L = (p: string) => localePath(lang, p)
 
@@ -66,7 +70,16 @@ export default async function ModelPage({ params }: { params: Params }) {
     <article className="mx-auto flex max-w-3xl flex-col gap-10 px-4 py-12 md:py-16 lg:px-8">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(jsonLd) }} />
       <header className="flex flex-col gap-5">
-        {!isReviewed(guide.review) && <DraftNotice ar={ar} />}
+        <Breadcrumbs
+          ar={ar}
+          items={[
+            { label: ar ? "الرئيسية" : "Home", href: L("/") },
+            { label: ar ? "العلامات" : "Brands", href: L("/brands") },
+            { label: pick(brand.name, lang), href: L(`/brands/${brand.slug}`) },
+            { label: pick(guide.name, lang) },
+          ]}
+        />
+        {!isReviewed(review) && <DraftNotice ar={ar} />}
         <p className="text-sm font-medium text-muted-foreground">
           {pick(brand.name, lang)} · {guide.years}
         </p>
@@ -90,6 +103,13 @@ export default async function ModelPage({ params }: { params: Params }) {
           { href: L(`/brands/${brand.slug}`), label: ar ? `كل خدمات ${pick(brand.name, lang)}` : `All ${pick(brand.name, lang)} services` },
         ]}
       />
+      {siblings.length > 0 && (
+        <LinkList
+          id="other-models"
+          title={ar ? `طرازات ${pick(brand.name, lang)} الأخرى` : `Other ${pick(brand.name, lang)} models`}
+          links={siblings.map((m) => ({ href: L(modelPath(m.brandSlug, m.slug)), label: pick(m.name, lang) }))}
+        />
+      )}
       {faqs.length > 0 && (
         <section aria-labelledby="faq">
           <h2 id="faq" className="text-xl font-semibold">{ar ? "الأسئلة" : "Questions"}</h2>

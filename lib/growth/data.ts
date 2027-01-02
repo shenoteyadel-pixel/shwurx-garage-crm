@@ -2,6 +2,7 @@ import { createServiceClient } from "@/lib/supabase/server"
 import { getSessionContext } from "@/lib/rbac/context"
 import { getPublishedDocumentStrict } from "@/lib/website/store"
 import { effectiveAnalytics } from "@/lib/website/analytics-server"
+import { entryPageGroup, leadCampaign, leadEntryPath, leadSourceLabel, type LeadAttributionRow } from "@/lib/growth/attribution"
 
 /** Owners and admins (General Manager). Everyone else is denied. */
 export const GROWTH_ROLES = ["owner", "general_manager"] as const
@@ -59,6 +60,12 @@ export interface GrowthData {
   crmLeads: number
   crmBookings: number
   crmBySource: Ranked[]
+  /** Spare-parts requests; already included in crmLeads. */
+  crmParts: number
+  /** CRM enquiries by first-touch utm_source. */
+  crmByCampaign: Ranked[]
+  /** CRM enquiries by the page group the visitor first landed on. */
+  crmByEntryPage: Ranked[]
   phoneClicks: number
   whatsappClicks: number
   ctaClicks: number
@@ -217,26 +224,44 @@ export async function buildGrowthData(days: GrowthPeriod): Promise<GrowthData> {
   const { data: first } = await db.from("website_events").select("created_at").order("created_at", { ascending: true }).limit(1)
 
   const crmSources = new Map<string, number>()
+  const crmCampaigns = new Map<string, number>()
+  const crmEntryPages = new Map<string, number>()
   let crmLeads = 0
   let crmBookings = 0
-  for (const table of ["leads", "appointments"] as const) {
-    let total = 0
-    for (let from = 0; from < MAX_ROWS; from += PAGE) {
-      const { data, error, count } = await db
-        .from(table)
-        .select("source", from === 0 ? { count: "exact" } : undefined)
-        .gte("created_at", since.toISOString())
-        .order("created_at", { ascending: true })
-        .range(from, from + PAGE - 1)
-      if (error) throw new Error(`Could not load ${table}`)
-      if (from === 0) total = count ?? 0
-      for (const r of (data ?? []) as { source: string | null }[]) {
-        bump(crmSources, `${(r.source || "unknown").replace(/_/g, " ")} · ${table === "leads" ? "enquiry" : "booking"}`)
-      }
-      if (!data || data.length < PAGE) break
+  let crmParts = 0
+  for (let from = 0; from < MAX_ROWS; from += PAGE) {
+    const { data, error, count } = await db
+      .from("leads")
+      .select(
+        "source, kind:metadata->>kind, utm_source:metadata->first_touch->utm->>source, landing:metadata->first_touch->>landing_path, from_path:metadata->>from_path, submit_path:metadata->>submit_path",
+        from === 0 ? { count: "exact" } : undefined,
+      )
+      .gte("created_at", since.toISOString())
+      .order("created_at", { ascending: true })
+      .range(from, from + PAGE - 1)
+    if (error) throw new Error("Could not load leads")
+    if (from === 0) crmLeads = count ?? 0
+    for (const r of (data ?? []) as unknown as LeadAttributionRow[]) {
+      if (r.kind === "parts_request") crmParts++
+      bump(crmSources, leadSourceLabel(r))
+      bump(crmCampaigns, leadCampaign(r))
+      bump(crmEntryPages, entryPageGroup(leadEntryPath(r)))
     }
-    if (table === "leads") crmLeads = total
-    else crmBookings = total
+    if (!data || data.length < PAGE) break
+  }
+  for (let from = 0; from < MAX_ROWS; from += PAGE) {
+    const { data, error, count } = await db
+      .from("appointments")
+      .select("source", from === 0 ? { count: "exact" } : undefined)
+      .gte("created_at", since.toISOString())
+      .order("created_at", { ascending: true })
+      .range(from, from + PAGE - 1)
+    if (error) throw new Error("Could not load appointments")
+    if (from === 0) crmBookings = count ?? 0
+    for (const r of (data ?? []) as { source: string | null }[]) {
+      bump(crmSources, `${(r.source || "unknown").replace(/_/g, " ")} · booking`)
+    }
+    if (!data || data.length < PAGE) break
   }
 
   const sessions = new Set<string>()
@@ -285,6 +310,9 @@ export async function buildGrowthData(days: GrowthPeriod): Promise<GrowthData> {
     crmLeads,
     crmBookings,
     crmBySource: rank(crmSources, 10),
+    crmParts,
+    crmByCampaign: rank(crmCampaigns, 8),
+    crmByEntryPage: rank(crmEntryPages, 8),
     phoneClicks: c("phone_click"),
     whatsappClicks: c("whatsapp_click"),
     ctaClicks: c("cta_click"),

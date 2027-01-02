@@ -135,7 +135,7 @@ test("email-only contact (no vehicle fields) stays valid; unknown slugs/years ar
 test("all visible marques and services are selectable; service must belong to brand", () => {
   const doc = seedDocument()
   const brands = doc.brands.filter((b) => b.visible)
-  assert.equal(brands.length, 15)
+  assert.equal(brands.length, 16)
   assert.equal(doc.services.filter((s) => s.visible).length, 6)
   for (const b of brands) assert.ok(resolveContactVehicle(doc, { brand: b.slug }).ok, b.slug)
   const visibleServices = doc.services.filter((s) => s.visible)

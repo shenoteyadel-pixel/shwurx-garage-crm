@@ -7,6 +7,7 @@ import { liveLocales } from "@/lib/article-model"
 import { LAB_BASE_PATH, labModulePath, liveModules } from "@/lib/automotive-lab/registry"
 import { TOOLS } from "@/lib/tools/catalog"
 import { publishedGuidePaths } from "@/lib/website/guides"
+import { getGuideApprovals } from "@/lib/website/guides/approvals"
 
 export const revalidate = 3600
 
@@ -33,7 +34,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   for (const s of doc.services) if (s.visible && !s.seo.noindex) paths.push(`/services/${s.slug}`)
   for (const p of doc.pages.custom) if (p.visible && !p.seo.noindex) paths.push(`/pages/${p.slug}`)
   // Model and fault guides join only after a technician review; drafts stay out.
-  const guidePaths = publishedGuidePaths(new Set(doc.brands.filter((b) => b.visible).map((b) => b.slug)))
+  const guidePaths = publishedGuidePaths(
+    new Set(doc.brands.filter((b) => b.visible).map((b) => b.slug)),
+    new Date(),
+    await getGuideApprovals(),
+  )
   if (guidePaths.some((p) => p.startsWith("/faults/"))) paths.push("/faults")
   paths.push(...guidePaths)
 

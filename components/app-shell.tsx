@@ -119,6 +119,7 @@ const NAV_GROUPS = [
       { href: "/parts-sales", label: "Spare Parts Sales", icon: ShoppingBag, anyOf: ["parts_sales.view"] },
       { href: "/marketing", label: "Website Control Center", icon: Megaphone, anyOf: ["marketing.view", "marketing.manage", "website.manage"] },
       { href: "/growth", label: "Growth Intelligence", icon: Activity, roles: ["owner", "general_manager"] },
+      { href: "/guide-reviews", label: "Guide Approvals", icon: FileText, roles: ["owner", "general_manager"] },
       { href: "/automotive-lab", label: "Automotive Lab", icon: FlaskConical },
     ],
   },

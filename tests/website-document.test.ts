@@ -82,7 +82,7 @@ test("the seed document parses cleanly with every media source and logo", () => 
   assert.ok(sources.has("brand_mark"))
   const logos = res.doc.media.filter((m) => m.id.startsWith("logo-"))
   assert.equal(logos.length, seed.media.filter((m) => m.id.startsWith("logo-")).length)
-  assert.equal(logos.length, 11)
+  assert.equal(logos.length, 12)
 })
 
 test("explicit null logoId never inherits another brand's logo", () => {

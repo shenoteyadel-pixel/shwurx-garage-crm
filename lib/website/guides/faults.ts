@@ -11,7 +11,7 @@ const seo = (titleEn: string, titleAr: string, descEn: string, descAr: string): 
   noindex: false,
 })
 
-const LUXURY = ["porsche", "lamborghini", "bentley", "rolls-royce", "ferrari", "mercedes-benz", "range-rover", "audi", "mclaren", "maserati", "aston-martin"]
+const LUXURY = ["porsche", "lamborghini", "bentley", "rolls-royce", "ferrari", "mercedes-benz", "range-rover", "audi", "mclaren", "maserati", "aston-martin", "bmw"]
 
 /**
  * Wording is deliberately cautious: each cause is a possibility a diagnosis

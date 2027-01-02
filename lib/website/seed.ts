@@ -202,11 +202,14 @@ const LOGOS: [string, string][] = [
   ["ferrari", "Ferrari"],
   ["maserati", "Maserati"],
   ["landrover", "Land Rover"],
+  ["bmw", "BMW"],
 ]
 
-function media(): MediaAsset[] {
+export const BMW_BRAND_SEED = "bmw-brand-v1"
+
+export function logoMedia(): MediaAsset[] {
   const now = "2026-10-05T00:00:00.000Z"
-  const logos: MediaAsset[] = LOGOS.map(([file, name]) => ({
+  return LOGOS.map(([file, name]) => ({
     id: `logo-${file}`,
     url: `/brands/${file}.svg`,
     source: "brand_mark",
@@ -221,6 +224,11 @@ function media(): MediaAsset[] {
     publicSafe: true,
     uploadedAt: now,
   }))
+}
+
+function media(): MediaAsset[] {
+  const now = "2026-10-05T00:00:00.000Z"
+  const logos = logoMedia()
   const site: MediaAsset[] = [
     ["site-hero", "/site/hero-porsche.png", "Porsche in the workshop", "سيارة بورش في الورشة"],
     ["site-about", "/site/about-tech.png", "Technician at work", "فني أثناء العمل"],
@@ -426,6 +434,6 @@ export function seedDocument(): WebsiteDocument {
     analytics: structuredClone(DEFAULT_ANALYTICS),
     strings: { en: {}, ar: {} },
     images: {},
-    appliedSeeds: [ILLUSTRATIVE_SEED, BRAND_HERO_SEED, IDENTITY_SEED, ADVANCED_SERVICES_SEED, TOOLS_NAV_SEED],
+    appliedSeeds: [ILLUSTRATIVE_SEED, BRAND_HERO_SEED, IDENTITY_SEED, ADVANCED_SERVICES_SEED, TOOLS_NAV_SEED, BMW_BRAND_SEED],
   }
 }

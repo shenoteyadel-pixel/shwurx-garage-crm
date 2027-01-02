@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { hashIp, turnstileConfigured, verifyTurnstile } from "../lib/website/turnstile"
 import { parseAttributionField, partsFingerprint } from "../lib/website/parts-intake"
 
-const env = { TURNSTILE_SECRET_KEY: "secret", NEXT_PUBLIC_TURNSTILE_SITE_KEY: "site" } as NodeJS.ProcessEnv
+const env = { TURNSTILE_SECRET_KEY: "secret", NEXT_PUBLIC_TURNSTILE_SITE_KEY: "site" } as unknown as NodeJS.ProcessEnv
 const reply = (body: unknown, ok = true) => (async () => new Response(JSON.stringify(body), { status: ok ? 200 : 500 })) as typeof fetch
 
 test("turnstile fails closed without keys, token or a Cloudflare pass", async () => {

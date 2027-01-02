@@ -884,13 +884,74 @@ const SEEDS: BrandSeed[] = [
     ],
     seo: ["Air suspension, cooling and module diagnosis.", "تشخيص التعليق الهوائي والتبريد والوحدات."],
   },
+  {
+    slug: "bmw",
+    name: t("BMW", "بي إم دبليو"),
+    kind: "manufacturer",
+    parentName: null,
+    collections: [],
+    logoId: "logo-bmw",
+    models: [m("3 Series", 2019), m("5 Series", 2017), m("7 Series"), m("X5", 2019), m("X7", 2019), m("M3 / M4", 2021), m("M5", 2018), m("iX / i7", 2022)],
+    intro: t(
+      "BMW models combine xDrive, 8-speed Steptronic automatics and many linked control units. At SHWURX we diagnose and repair 2016+ BMW models in Al Quoz, from the 3 Series and X5 to the 7 Series, M cars and electric models.",
+      "تجمع موديلات بي إم دبليو بين نظام xDrive وناقل Steptronic الأوتوماتيكي بثماني سرعات ووحدات تحكم مترابطة كثيرة. نشخّص ونصلح في شوركس بالقوز موديلات بي إم دبليو 2016 وأحدث، من الفئة الثالثة وX5 إلى الفئة السابعة وسيارات M والموديلات الكهربائية.",
+    ),
+    knowledge: [
+      k(
+        "Battery registration",
+        "تسجيل البطارية",
+        "BMW's energy management tracks the battery. After a replacement we register the new battery so charging is adjusted correctly.",
+        "يتابع نظام إدارة الطاقة في بي إم دبليو حالة البطارية. بعد الاستبدال نسجّل البطارية الجديدة ليُضبط الشحن بشكل صحيح.",
+      ),
+      k(
+        "Cooling and oil leaks",
+        "التبريد وتسرب الزيت",
+        "Dubai heat is hard on cooling parts and gaskets. We pressure-test the cooling system and trace oil leaks before replacing parts.",
+        "حرارة دبي تُجهد قطع التبريد والحشوات. نختبر نظام التبريد تحت الضغط ونتتبع تسرب الزيت قبل استبدال القطع.",
+      ),
+      k(
+        "Coding and modules",
+        "الترميز والوحدات",
+        "Replacing modules, sensors or lights may need coding. Whether we can do this depends on the model and system, which we confirm during assessment.",
+        "قد يتطلب استبدال الوحدات أو الحساسات أو الأضواء ترميزاً. إمكانية ذلك تعتمد على الموديل والنظام، ونؤكدها أثناء التقييم.",
+      ),
+    ],
+    serviceSlugs: WITH_PROG,
+    faqs: [
+      f(
+        "Does a new battery need registering on my BMW?",
+        "هل تحتاج البطارية الجديدة إلى تسجيل في سيارتي بي إم دبليو؟",
+        "Yes, on most modern BMW models the new battery is registered to the energy management system. We do this when we replace it.",
+        "نعم، في معظم موديلات بي إم دبليو الحديثة تُسجّل البطارية الجديدة في نظام إدارة الطاقة. نقوم بذلك عند الاستبدال.",
+      ),
+      f(
+        "Do you work on BMW M cars?",
+        "هل تعملون على سيارات BMW M؟",
+        "Yes, M models are within our scope for diagnosis, maintenance and repair, subject to inspection.",
+        "نعم، موديلات M ضمن نطاقنا للتشخيص والصيانة والإصلاح بحسب الفحص.",
+      ),
+      f(
+        "Is SHWURX a BMW dealer?",
+        "هل شوركس وكيل بي إم دبليو؟",
+        "No. SHWURX is an independent service center. We explain what we find and quote before any work.",
+        "لا. شوركس مركز خدمة مستقل. نشرح ما نجده ونقدّم عرض السعر قبل أي عمل.",
+      ),
+    ],
+    seo: ["Battery registration, cooling and coding assessment.", "تقييم تسجيل البطارية والتبريد والترميز."],
+  },
 ]
+
+/** Brands added after launch that have no generated hero artwork yet. */
+const NO_HERO = new Set(["bmw"])
+
+/** Brands added after launch; saved documents receive them hidden, once. */
+export const POST_LAUNCH_BRANDS = ["bmw"] as const
 
 export function seedBrands(): Brand[] {
   return SEEDS.map(({ seo: s, ...b }) => ({
     ...b,
     id: `brand-${b.slug}`,
-    heroImageId: brandHeroId(b.slug),
+    heroImageId: NO_HERO.has(b.slug) ? null : brandHeroId(b.slug),
     yearFrom: 2016,
     galleryIds: [],
     caseStudies: [],

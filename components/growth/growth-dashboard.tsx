@@ -149,6 +149,7 @@ export function GrowthDashboard({ data }: { data: GrowthData }) {
         <Metric label="Page views" value={nf.format(data.pageViews)} />
         <Metric label="CRM enquiries" value={nf.format(data.crmLeads)} hint="All sources, from the CRM" />
         <Metric label="CRM bookings" value={nf.format(data.crmBookings)} hint="Appointment requests" />
+        <Metric label="Parts requests" value={nf.format(data.crmParts)} hint="Part of CRM enquiries" />
         <Metric label="Form starts" value={nf.format(data.formStarts)} hint="Tracked visitors" />
         <Metric label="Tracked submits" value={nf.format(data.leads)} hint={data.formStarts >= data.leads ? `${pct(data.leads, data.formStarts)} of form starts` : "Some forms were started before cookie consent"} />
         <Metric label="Phone taps" value={nf.format(data.phoneClicks)} />
@@ -171,6 +172,12 @@ export function GrowthDashboard({ data }: { data: GrowthData }) {
         </Section>
         <Section title="Where visitors come from" note="From campaign tags or the referring site. Direct includes typed URLs and apps that hide the source.">
           <RankList items={data.sources} empty="No visits yet." />
+        </Section>
+        <Section title="CRM enquiries by campaign" note="First campaign tag (utm_source) the visitor arrived with. Each enquiry counted once.">
+          <RankList items={data.crmByCampaign} empty="No enquiries in this period." />
+        </Section>
+        <Section title="CRM enquiries by entry page" note="The kind of page the visitor first landed on, such as fault or model guides.">
+          <RankList items={data.crmByEntryPage} empty="No enquiries in this period." />
         </Section>
         <Section title="Tracked submits by form" note="Consenting visitors only.">
           <RankList items={data.leadsByForm} empty="No tracked submits in this period." />

@@ -42,6 +42,7 @@ function generator(doc, articles = [], publishedAt = null) {
     "@/lib/automotive-lab/registry": { LAB_BASE_PATH: "/automotive-lab", labModulePath: (id) => `/automotive-lab/${id}`, liveModules: () => [{ id: "engine" }] },
     "@/lib/tools/catalog": toolsCatalog,
     "@/lib/website/guides": guides,
+    "@/lib/website/guides/approvals": { getGuideApprovals: async () => new Map() },
   }).default
 }
 function post(slug, locales, status = "published") {

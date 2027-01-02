@@ -10,12 +10,18 @@ import { MediaGallery } from "@/components/site/media-gallery"
 import { ArticleCard } from "@/components/site/article-card"
 import { listLiveArticles } from "@/lib/blog"
 import { buildBreadcrumbs, businessId, jsonLdString, websiteId } from "@/lib/website/structured-data"
+import { Breadcrumbs } from "@/components/site/breadcrumbs"
+import { linkableModels, modelPath } from "@/lib/website/guides"
+import { getGuideApprovals } from "@/lib/website/guides/approvals"
 
 export const dynamic = "force-dynamic"
 
 const UI = {
   en: {
     models: "Model scope",
+    guides: "Model guides",
+    home: "Home",
+    brands: "Brands",
     from: "from",
     knowledge: "What we check",
     services: "Services for this brand",
@@ -29,6 +35,9 @@ const UI = {
   },
   ar: {
     models: "نطاق الموديلات",
+    guides: "أدلة الطرازات",
+    home: "الرئيسية",
+    brands: "العلامات",
     from: "من",
     knowledge: "ما الذي نفحصه",
     services: "الخدمات لهذه العلامة",
@@ -74,6 +83,7 @@ export default async function BrandPage({ params }: { params: Promise<{ slug: st
   const { preview } = await siteContext()
   const enquire = "#enquire"
   const articles = (await listLiveArticles(lang)).filter((a) => a.brandSlug === brand.slug).slice(0, 3)
+  const modelGuides = linkableModels(brand.slug, await getGuideApprovals(), preview)
 
   const pageUrl = `${SITE_URL}${localePath(lang, `/brands/${brand.slug}`)}`
   const jsonLd = {
@@ -101,6 +111,16 @@ export default async function BrandPage({ params }: { params: Promise<{ slug: st
     <>
     <div className="mx-auto max-w-6xl px-4 py-16 lg:px-8">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(jsonLd) }} />
+      <div className="mb-6">
+        <Breadcrumbs
+          ar={lang === "ar"}
+          items={[
+            { label: u.home, href: localePath(lang, "/") },
+            { label: u.brands, href: localePath(lang, "/brands") },
+            { label: pick(brand.name, lang) },
+          ]}
+        />
+      </div>
       <header className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
         <div className="max-w-2xl">
           {brand.kind === "model_family" && brand.parentName && (
@@ -158,6 +178,28 @@ export default async function BrandPage({ params }: { params: Promise<{ slug: st
           ))}
         </ul>
       </section>
+
+      {modelGuides.length > 0 && (
+        <section className="mt-14" aria-labelledby="model-guides">
+          <h2 id="model-guides" className="text-xl font-semibold">{u.guides}</h2>
+          <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+            {modelGuides.map((m) => (
+              <li key={m.slug}>
+                <Link
+                  href={localePath(lang, modelPath(m.brandSlug, m.slug))}
+                  className="flex min-h-14 items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 hover:border-primary"
+                >
+                  <span className="flex min-w-0 flex-col">
+                    <span className="font-medium">{pick(m.name, lang)}</span>
+                    <span className="text-sm text-muted-foreground" dir="ltr">{m.years}</span>
+                  </span>
+                  <ArrowRight aria-hidden="true" className="h-5 w-5 shrink-0 text-muted-foreground rtl:rotate-180" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="mt-14" aria-labelledby="knowledge">
         <h2 id="knowledge" className="text-xl font-semibold">{u.knowledge}</h2>

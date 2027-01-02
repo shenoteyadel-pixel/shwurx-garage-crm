@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { buildMetadata, localePath, pick, siteContext } from "@/lib/website/render"
-import { allFaults, faultPath, isReviewed } from "@/lib/website/guides"
+import { allFaults, faultKey, faultPath, isReviewed, resolveReview } from "@/lib/website/guides"
+import { getGuideApprovals } from "@/lib/website/guides/approvals"
 import { LinkList } from "@/components/site/guide-sections"
 import type { SeoFields } from "@/lib/website/types"
 
@@ -21,7 +22,9 @@ function indexSeo(anyReviewed: boolean): SeoFields {
 
 export async function generateMetadata(): Promise<Metadata> {
   const { doc, lang, preview } = await siteContext()
-  return buildMetadata(doc, lang, "/faults", indexSeo(allFaults().some((f) => isReviewed(f.review))), preview)
+  const approvals = await getGuideApprovals()
+  const anyReviewed = allFaults().some((f) => isReviewed(resolveReview(f.review, approvals, faultKey(f.slug))))
+  return buildMetadata(doc, lang, "/faults", indexSeo(anyReviewed), preview)
 }
 
 export default async function FaultsIndex() {

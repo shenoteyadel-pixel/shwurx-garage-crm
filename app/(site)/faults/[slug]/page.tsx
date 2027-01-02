@@ -2,7 +2,9 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { buildMetadata, localePath, pick, siteContext, SITE_URL } from "@/lib/website/render"
 import { buildBreadcrumbs, businessId, jsonLdString, websiteId } from "@/lib/website/structured-data"
-import { faultPath, getFault, guideSeo, isReviewed, modelPath, modelsForBrand } from "@/lib/website/guides"
+import { Breadcrumbs } from "@/components/site/breadcrumbs"
+import { faultKey, faultPath, getFault, guideSeo, isReviewed, modelPath, modelsForBrand, resolveReview } from "@/lib/website/guides"
+import { getGuideApprovals } from "@/lib/website/guides/approvals"
 import { FaqList } from "@/components/site/faq-list"
 import { BulletSection, CardSection, DraftNotice, GuideActions, LinkList, SafetyNote } from "@/components/site/guide-sections"
 
@@ -13,7 +15,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const fault = getFault(slug)
   if (!fault) return {}
   const { doc, lang, preview } = await siteContext()
-  return buildMetadata(doc, lang, faultPath(fault.slug), guideSeo(fault.seo, fault.review), preview)
+  const review = resolveReview(fault.review, await getGuideApprovals(), faultKey(fault.slug))
+  return buildMetadata(doc, lang, faultPath(fault.slug), guideSeo(fault.seo, review), preview)
 }
 
 export default async function FaultPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -21,6 +24,7 @@ export default async function FaultPage({ params }: { params: Promise<{ slug: st
   const fault = getFault(slug)
   if (!fault) notFound()
   const { doc, lang } = await siteContext()
+  const review = resolveReview(fault.review, await getGuideApprovals(), faultKey(fault.slug))
   const ar = lang === "ar"
   const L = (p: string) => localePath(lang, p)
 
@@ -67,8 +71,15 @@ export default async function FaultPage({ params }: { params: Promise<{ slug: st
     <article className="mx-auto flex max-w-3xl flex-col gap-10 px-4 py-12 md:py-16 lg:px-8">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(jsonLd) }} />
       <header className="flex flex-col gap-5">
-        {!isReviewed(fault.review) && <DraftNotice ar={ar} />}
-        <p className="text-sm font-medium text-muted-foreground">{ar ? "الأعطال الشائعة" : "Common faults"}</p>
+        <Breadcrumbs
+          ar={ar}
+          items={[
+            { label: ar ? "الرئيسية" : "Home", href: L("/") },
+            { label: ar ? "الأعطال الشائعة" : "Common faults", href: L("/faults") },
+            { label: pick(fault.title, lang) },
+          ]}
+        />
+        {!isReviewed(review) && <DraftNotice ar={ar} />}
         <h1 className="text-balance text-3xl font-bold tracking-tight md:text-5xl">{pick(fault.title, lang)}</h1>
         <p className="text-pretty text-base leading-relaxed text-muted-foreground">{pick(fault.summary, lang)}</p>
         <GuideActions ar={ar} appointmentHref={appointmentHref} partsHref={partsHref} />

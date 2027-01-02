@@ -60,10 +60,11 @@ test("strip respects page switch and per-portrait inclusion", async () => {
   assert.equal(illustrativeStripMembers(doc).length, 0)
 })
 
-test("all 15 brands are visible, including Corvette and Range Rover", () => {
+test("all 16 brands are visible in a fresh seed, including Corvette, Range Rover and BMW", () => {
   const doc = normalizeDocument(seedDocument())
   const slugs = doc.brands.filter((b) => b.visible).map((b) => b.slug)
-  assert.equal(slugs.length, 15)
+  assert.equal(slugs.length, 16)
+  assert.ok(slugs.includes("bmw"))
   assert.ok(slugs.includes("chevrolet-corvette"))
   assert.ok(slugs.includes("range-rover"))
 })

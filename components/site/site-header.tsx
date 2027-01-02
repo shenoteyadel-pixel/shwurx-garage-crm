@@ -2,8 +2,8 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { useEffect, useRef, useState } from "react"
-import { Search, Menu, X, ArrowRight, UserRound, CalendarCheck, ChevronDown } from "lucide-react"
+import { useEffect, useState } from "react"
+import { Search, Menu, X, ArrowRight, UserRound, CalendarCheck } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { track } from "@/lib/site-track"
 import { stripLocale } from "@/lib/website/paths"
@@ -15,105 +15,9 @@ export interface HeaderLink {
   label: string
 }
 
-function MoreMenu({
-  label,
-  links,
-  overflowLinks = [],
-  isActive,
-}: {
-  label: string
-  links: HeaderLink[]
-  /** Main links that move into this menu until the 2xl breakpoint gives them room inline. */
-  overflowLinks?: HeaderLink[]
-  isActive: (href: string) => boolean
-}) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  const pathname = usePathname()
-  const anyActive = links.some((l) => isActive(l.href))
-  const overflowActive = overflowLinks.some((l) => isActive(l.href))
-  const items = [
-    ...overflowLinks.map((l) => ({ ...l, overflow: true })),
-    ...links.map((l) => ({ ...l, overflow: false })),
-  ]
-
-  useEffect(() => setOpen(false), [pathname])
-
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false)
-    }
-    document.addEventListener("mousedown", onDown)
-    document.addEventListener("keydown", onKey)
-    return () => {
-      document.removeEventListener("mousedown", onDown)
-      document.removeEventListener("keydown", onKey)
-    }
-  }, [open])
-
-  return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        aria-controls="site-more-menu"
-        className={cn(
-          "relative flex h-20 items-center gap-1 whitespace-nowrap px-2 text-sm font-semibold transition 2xl:px-3",
-          anyActive
-            ? "text-primary"
-            : overflowActive
-              ? "text-primary 2xl:text-foreground/80 2xl:hover:text-foreground"
-              : "text-foreground/80 hover:text-foreground",
-        )}
-      >
-        {label}
-        <ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180")} strokeWidth={2.5} aria-hidden="true" />
-        {anyActive && <span className="absolute inset-x-2 bottom-0 h-1 rounded-t-full bg-primary 2xl:inset-x-3" />}
-        {!anyActive && overflowActive && (
-          <span className="absolute inset-x-2 bottom-0 h-1 rounded-t-full bg-primary 2xl:hidden" />
-        )}
-      </button>
-      {open && (
-        <ul
-          id="site-more-menu"
-          className="absolute end-0 top-full z-50 mt-1 flex w-56 flex-col gap-1 rounded-xl border border-border bg-popover p-2 text-popover-foreground shadow-lg"
-        >
-          {items.map((l) => {
-            const active = isActive(l.href)
-            return (
-              <li key={l.href} className={cn(l.overflow && "2xl:hidden")}>
-                <Link
-                  href={l.href}
-                  onClick={() => setOpen(false)}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "flex min-h-10 items-center justify-between rounded-lg px-3 text-sm font-semibold transition",
-                    active ? "bg-primary/10 text-primary" : "hover:bg-accent",
-                  )}
-                >
-                  {l.label}
-                  <ArrowRight className="h-4 w-4 opacity-50 rtl:rotate-180" aria-hidden="true" />
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </div>
-  )
-}
-
-const OVERFLOW_COUNT = 2
-
 export function SiteHeader({
   nav,
   more = [],
-  moreLabel = "More",
   homeHref,
   enquireHref,
   enquireLabel,
@@ -129,7 +33,6 @@ export function SiteHeader({
   loginLabel: string
   nav: HeaderLink[]
   more?: HeaderLink[]
-  moreLabel?: string
   homeHref: string
   enquireHref: string
   enquireLabel: string
@@ -149,18 +52,18 @@ export function SiteHeader({
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:h-20 lg:px-6 2xl:max-w-screen-2xl">
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:h-20 lg:px-6 xl:max-w-screen-2xl xl:gap-2 2xl:gap-3">
         <Link href={homeHref} className="shrink-0" aria-label="SHWURX Auto Service Center">
           {logo ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={logo.url} alt={logo.alt} className="h-10 w-auto max-w-40 object-contain sm:h-12 sm:max-w-44" />
           ) : (
-            <BrandLogo variant="mark" className="h-10 sm:h-12 xl:h-11" />
+            <BrandLogo variant="mark" className="h-10 sm:h-12 xl:h-9 2xl:h-11" />
           )}
         </Link>
 
-        <nav aria-label="Main" className="ms-auto hidden items-center xl:flex">
-          {nav.map((l, i) => {
+        <nav aria-label="Main" className="ms-auto hidden min-w-0 items-center xl:flex">
+          {[...nav, ...more].map((l) => {
             const active = isActive(l.href)
             return (
               <Link
@@ -168,33 +71,24 @@ export function SiteHeader({
                 href={l.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative flex h-20 items-center whitespace-nowrap px-2 text-sm font-semibold transition 2xl:px-3",
-                  i >= nav.length - OVERFLOW_COUNT && "hidden 2xl:flex",
+                  "relative flex h-20 items-center whitespace-nowrap px-1 text-xs font-semibold transition 2xl:px-2.5 2xl:text-[13px]",
                   active ? "text-primary" : "text-foreground/80 hover:text-foreground",
                 )}
               >
                 {l.label}
-                {active && <span className="absolute inset-x-2 bottom-0 h-1 rounded-t-full bg-primary 2xl:inset-x-3" />}
+                {active && <span className="absolute inset-x-1 bottom-0 h-1 rounded-t-full bg-primary 2xl:inset-x-2.5" />}
               </Link>
             )
           })}
-          {(more.length > 0 || nav.length > OVERFLOW_COUNT) && (
-            <MoreMenu
-              label={moreLabel}
-              links={more}
-              overflowLinks={nav.slice(-OVERFLOW_COUNT)}
-              isActive={isActive}
-            />
-          )}
         </nav>
 
-        <div className="ms-auto flex items-center gap-2 xl:ms-3">
-          <div className="hidden items-center gap-2 xl:flex">
+        <div className="ms-auto flex items-center gap-2 xl:ms-2 xl:gap-1.5 2xl:ms-3 2xl:gap-2">
+          <div className="hidden items-center gap-1.5 xl:flex 2xl:gap-2">
             <Link
               href={trackHref}
               aria-label={trackLabel}
               title={trackLabel}
-              className="flex h-10 w-10 items-center justify-center rounded-lg border border-border text-foreground/80 transition hover:bg-accent hover:text-foreground"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-border text-foreground/80 2xl:h-10 2xl:w-10 transition hover:bg-accent hover:text-foreground"
             >
               <Search className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
             </Link>
@@ -203,7 +97,7 @@ export function SiteHeader({
               aria-label={loginLabel}
               title={loginLabel}
               onClick={() => track("cta_click", { label: "customer_login_header" })}
-              className="flex h-10 w-10 items-center justify-center rounded-lg border border-border text-foreground/80 transition hover:bg-accent hover:text-foreground"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-border text-foreground/80 2xl:h-10 2xl:w-10 transition hover:bg-accent hover:text-foreground"
             >
               <UserRound className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
             </Link>
@@ -212,7 +106,7 @@ export function SiteHeader({
           <Link
             href={enquireHref}
             onClick={() => track("cta_click", { label: "enquire_header" })}
-            className="hidden h-11 items-center gap-2 whitespace-nowrap rounded-lg bg-primary px-5 text-sm font-bold text-primary-foreground shadow-sm transition hover:opacity-90 sm:inline-flex xl:h-10 xl:px-4"
+            className="hidden h-11 items-center gap-2 whitespace-nowrap rounded-lg bg-primary px-5 text-sm font-bold text-primary-foreground shadow-sm transition hover:opacity-90 sm:inline-flex xl:h-9 xl:px-3 2xl:h-10 2xl:px-4"
           >
             <CalendarCheck className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
             {enquireLabel}

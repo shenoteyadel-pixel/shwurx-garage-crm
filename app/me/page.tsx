@@ -8,6 +8,7 @@ import { statementFor, type SalaryStaff } from "@/lib/salary-statement"
 import { loadTargetProgress } from "@/lib/target-progress"
 import { loadLedger, openAddonJobIds, syncAddonSales } from "@/lib/addon-sales-data"
 import { loadReviewPenalties } from "@/lib/review-penalty"
+import { loadWorkCalendar } from "@/lib/holidays"
 import type { MyUpsell } from "@/components/my-pay-view"
 import {
   RECORD_COLUMNS,
@@ -98,6 +99,7 @@ export default async function MyPayPage({ searchParams }: { searchParams: Promis
         attSettings,
         days,
         localDate(),
+        await loadWorkCalendar(svc, from, to),
       )[0]
     : null
 

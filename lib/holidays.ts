@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { ROLE_MAP, type RoleTeam } from "@/lib/rbac/roles"
+import { EXCUSE_COLUMNS, type ExcuseRequest } from "@/lib/excuses"
 
 export type HolidayKind = "public" | "company" | "personal"
 export type HolidayScope = "company" | "department" | "employees"
@@ -30,9 +31,15 @@ export interface WorkCalendar {
   holidays: Holiday[]
   /** user id -> weekly off days (0 = Sun). Missing = company default. */
   schedules: Map<string, number[]>
+  /** Approved excuse requests: user id -> work date -> requests. */
+  excuses: Map<string, Map<string, ExcuseRequest[]>>
 }
 
-export const EMPTY_CALENDAR: WorkCalendar = { holidays: [], schedules: new Map() }
+export const EMPTY_CALENDAR: WorkCalendar = { holidays: [], schedules: new Map(), excuses: new Map() }
+
+export function excusesFor(cal: WorkCalendar, userId: string, day: string): ExcuseRequest[] {
+  return cal.excuses?.get(userId)?.get(day) ?? []
+}
 
 export type DayOff = { type: "holiday"; holiday: Holiday } | { type: "weekly" }
 
@@ -69,7 +76,7 @@ export function dayOffFor(
 }
 
 export async function loadWorkCalendar(admin: SupabaseClient, from: string, to: string): Promise<WorkCalendar> {
-  const [hRes, sRes] = await Promise.all([
+  const [hRes, sRes, eRes] = await Promise.all([
     admin
       .from("hr_holidays")
       .select(HOLIDAY_COLUMNS)
@@ -78,10 +85,24 @@ export async function loadWorkCalendar(admin: SupabaseClient, from: string, to: 
       .gte("end_date", from)
       .order("start_date"),
     admin.from("employee_work_schedules").select("user_id, off_days"),
+    admin
+      .from("hr_excuse_requests")
+      .select(EXCUSE_COLUMNS)
+      .in("status", ["approved", "partially_approved"])
+      .gte("work_date", from)
+      .lte("work_date", to),
   ])
   if (hRes.error) console.error("[holidays] load failed:", hRes.error.message)
+  if (eRes.error) console.error("[excuses] load failed:", eRes.error.message)
+  const excuses = new Map<string, Map<string, ExcuseRequest[]>>()
+  for (const e of (eRes.data ?? []) as ExcuseRequest[]) {
+    if (!excuses.has(e.user_id)) excuses.set(e.user_id, new Map())
+    const byDay = excuses.get(e.user_id)!
+    byDay.set(e.work_date, [...(byDay.get(e.work_date) ?? []), e])
+  }
   return {
     holidays: (hRes.data ?? []) as Holiday[],
     schedules: new Map((sRes.data ?? []).map((r) => [r.user_id as string, (r.off_days as number[]) ?? []])),
+    excuses,
   }
 }

@@ -104,7 +104,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
     .is("deleted_at", null)
     .order("created_at")
 
-  const { data: quotation } = await supabase
+  const { data: pricedQuotation } = await supabase
     .from("quotations")
     .select(
       "id, vat_rate, vat_inclusive, description, internal_notes, quotation_items(id, kind, name, part_number, detail, description, quantity, unit_price, labour_hours, labour_rate, labor, discount, category, recommendation, lead_time_days, sort_order, addon_type, catalog_id, catalog_revision_id, part_condition, warranty_days)",
@@ -113,6 +113,23 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle()
+
+  // Workshop roles can't read quotations under RLS because they carry prices, but
+  // they still need the job's labour and parts lines. Job access was already
+  // enforced by the RLS read of `jobs` above, so load a prices-free copy here.
+  const quotation =
+    pricedQuotation ??
+    ((
+      await createServiceClient()
+        .from("quotations")
+        .select(
+          "id, description, quotation_items(id, kind, name, part_number, detail, description, quantity, labour_hours, category, recommendation, lead_time_days, sort_order, addon_type, part_condition, warranty_days)",
+        )
+        .eq("job_id", id)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle()
+    ).data as typeof pricedQuotation)
 
   const addons = await getJobAddons(id)
 

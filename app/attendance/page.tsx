@@ -1,5 +1,8 @@
+import Link from "next/link"
 import { redirect } from "next/navigation"
-import { createClient } from "@/lib/supabase/server"
+import { CalendarDays } from "lucide-react"
+import { createClient, createServiceClient } from "@/lib/supabase/server"
+import { loadWorkCalendar } from "@/lib/holidays"
 import { getShellUser } from "@/lib/shell-user"
 import { getSettings } from "@/lib/settings"
 import { ctxCan, ctxCanAny, requireStaff } from "@/lib/rbac/context"
@@ -60,6 +63,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
     })(),
     loadPasskeys(ctx.userId),
   ])
+  const calendar = await loadWorkCalendar(createServiceClient(), from, to)
   const faceIdDevices = passkeys.map((k) => ({
     id: k.id as string,
     label: (k.device_label as string | null) || "This device",
@@ -77,13 +81,24 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
     (salaryRes.data ?? []).filter((s) => s.start_date).map((s) => [s.user_id as string, s.start_date as string]),
   )
   for (const st of staff) st.start_date = startDates.get(st.id) ?? null
-  const summaries = buildSummaries(staff, records, settings, days, today)
+  const summaries = buildSummaries(staff, records, settings, days, today, calendar)
   const salaries = new Map((salaryRes.data ?? []).map((s) => [s.user_id as string, Number(s.monthly_salary)]))
   const payroll = buildPayroll(summaries, salaries, settings, days, startDates)
 
   return (
     <AppShell user={shellUser}>
       <div className="mx-auto max-w-6xl">
+        {(canViewAll || canManage) && (
+          <div className="flex justify-end px-4 pt-4 md:px-8">
+            <Link
+              href="/attendance/holidays"
+              className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm text-foreground hover:bg-accent"
+            >
+              <CalendarDays className="h-4 w-4" aria-hidden="true" />
+              Holidays
+            </Link>
+          </div>
+        )}
         <AttendanceView
           me={{ id: ctx.userId, name: ctx.name }}
           faceIdDevices={faceIdDevices}

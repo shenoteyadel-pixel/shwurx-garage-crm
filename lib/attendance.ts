@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
+import { dayOffFor, EMPTY_CALENDAR, type WorkCalendar } from "@/lib/holidays"
 
 export const TZ = "Asia/Dubai"
 const TZ_OFFSET = "+04:00"
@@ -83,6 +84,13 @@ export interface EmployeeSummary {
   lateMinutes: number
   lateFee: number
   missingCheckout: number
+  /** Paid holidays that applied to this employee (tracked days up to today). */
+  holidays: number
+  /** Days the employee was expected at work (not a holiday or weekly day off), up to today. */
+  eligibleDays: number
+  /** Holidays / days off the employee still worked, and the hours logged on them. */
+  offDayWorked: number
+  offDayWorkedMinutes: number
 }
 
 export const DEFAULT_ATTENDANCE_SETTINGS: AttendanceSettings = {
@@ -214,6 +222,7 @@ export function buildSummaries(
   s: AttendanceSettings,
   days: string[],
   today: string,
+  cal: WorkCalendar = EMPTY_CALENDAR,
 ): EmployeeSummary[] {
   const byUser = new Map<string, Map<string, AttendanceRecord>>()
   for (const r of records) {
@@ -238,21 +247,43 @@ export function buildSummaries(
       lateMinutes: 0,
       lateFee: 0,
       missingCheckout: 0,
+      holidays: 0,
+      eligibleDays: 0,
+      offDayWorked: 0,
+      offDayWorkedMinutes: 0,
     }
     const joined = st.start_date || (st.created_at ? localDate(new Date(st.created_at)) : "")
     const trackingStart = joined > s.attendance_start_date ? joined : s.attendance_start_date
     for (const day of days) {
       if (day > today) break
       if (st.start_date && day < st.start_date) continue
+      const dayOff = dayOffFor(cal, st.id, st.role, day, s.attendance_off_days, weekdayOf(day))
+      if (day >= trackingStart) {
+        if (dayOff?.type === "holiday") sum.holidays++
+        else if (!dayOff) sum.eligibleDays++
+      }
       const r = recs.get(day)
       if (!r) {
-        if (day < today && day >= trackingStart && !s.attendance_off_days.includes(weekdayOf(day))) sum.absent++
+        if (!dayOff && day < today && day >= trackingStart) sum.absent++
+        continue
+      }
+      if (dayOff && r.check_in_at && r.status !== "leave" && r.status !== "sick") {
+        // Working on a holiday or day off: log the hours, never a late fine or absence.
+        if (!r.check_out_at && day < today) {
+          sum.missingCheckout++
+          continue
+        }
+        const w = workedMinutes(r)
+        sum.workedMinutes += w
+        sum.offDayWorked++
+        sum.offDayWorkedMinutes += w
         continue
       }
       if (r.status === "leave") sum.leave++
       else if (r.status === "sick") sum.sick++
-      else if (r.status === "absent") sum.absent++
-      else if (r.status === "off") continue
+      else if (r.status === "absent") {
+        if (!dayOff) sum.absent++
+      } else if (r.status === "off") continue
       else if (r.check_in_at) {
         sum.present++
         const late = lateMinutesFor(r.check_in_at, s, st.id)

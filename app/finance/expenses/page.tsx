@@ -1,4 +1,5 @@
-import { createClient } from "@/lib/supabase/server"
+import { createClient, createServiceClient } from "@/lib/supabase/server"
+import { loadWorkCalendar } from "@/lib/holidays"
 import { getShellUser } from "@/lib/shell-user"
 import { requirePageAccess, can } from "@/lib/rbac/context"
 import { AppShell } from "@/components/app-shell"
@@ -71,7 +72,14 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
     .filter((s: any) => !["owner", "marketing"].includes(s.role))
     .map((s: any) => ({ ...s, start_date: startDates.get(s.id) ?? null }))
   const summaries = new Map(
-    buildSummaries(tracked, (attRes.data ?? []) as AttendanceRecord[], attSettings, days, localDate()).map((s) => [s.userId, s]),
+    buildSummaries(
+      tracked,
+      (attRes.data ?? []) as AttendanceRecord[],
+      attSettings,
+      days,
+      localDate(),
+      await loadWorkCalendar(createServiceClient(), from, to),
+    ).map((s) => [s.userId, s]),
   )
   const contractSalary = new Map((salaryRes.data ?? []).map((s: any) => [s.user_id as string, Number(s.monthly_salary) || 0]))
   const nextMonthStart = `${mo === 12 ? y + 1 : y}-${String(mo === 12 ? 1 : mo + 1).padStart(2, "0")}-01`

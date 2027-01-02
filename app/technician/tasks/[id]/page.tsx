@@ -91,7 +91,7 @@ export default async function TaskWorkspace({ params }: { params: Promise<{ id: 
   const canWork = isAssignee || isManager
   const locked = !canWork || status === "qc_approved" || (!isManager && status === "qc_pending")
   const canQc =
-    (ctxCan(ctx, "jobs.qc_approve") || ctx.role === "service_advisor" || ctx.role === "master_technician") &&
+    (ctxCan(ctx, "jobs.qc_approve") || ctx.role === "service_advisor" || ctx.role === "master_technician" || ctx.role === "workshop_engineer") &&
     !isAssignee &&
     status === "qc_pending"
   const plate = [job.plate_emirate, job.plate_code, job.plate_number].filter(Boolean).join(" ")

@@ -313,7 +313,7 @@ export async function submitTaskForQc(taskId: string): Promise<Result> {
 export async function decideTaskQc(taskId: string, approve: boolean, note: string): Promise<Result> {
   try {
     const ctx = await requireSession()
-    if (!ctxCan(ctx, "jobs.qc_approve") && ctx.role !== "service_advisor" && ctx.role !== "master_technician") {
+    if (!ctxCan(ctx, "jobs.qc_approve") && ctx.role !== "service_advisor" && ctx.role !== "master_technician" && ctx.role !== "workshop_engineer") {
       return { ok: false, error: "Only a Service Advisor or Master Technician can QC this task." }
     }
     const cleanNote = note.trim().slice(0, 2000)

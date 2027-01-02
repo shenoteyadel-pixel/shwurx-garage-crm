@@ -73,9 +73,26 @@ export const VAT_RATE = 5
 // Technicians are intentionally excluded — they see repair info only.
 export const PRICE_ROLES = ["admin", "management", "advisor", "accounts", "parts"]
 
+// Role-name fallback used only when the session has no explicit `prices.view`
+// permission. It is an allow-list so an unknown, misspelled or newly added role
+// never sees prices by default (fail closed). Workshop, QC, washing, security
+// and marketing roles are deliberately absent.
+const PRICE_FALLBACK_ROLES = new Set([
+  "owner",
+  "general_manager",
+  "workshop_manager",
+  "workshop_supervisor",
+  "service_advisor",
+  "reception",
+  "finance",
+  "viewer",
+  "parts_sales",
+  ...PRICE_ROLES,
+])
+
 export function canViewPrices(role: string | null | undefined): boolean {
   if (!role) return false
-  return !["technician", "master_technician", "ep_manager"].includes(role)
+  return PRICE_FALLBACK_ROLES.has(role)
 }
 
 export const QC_STATUSES = [

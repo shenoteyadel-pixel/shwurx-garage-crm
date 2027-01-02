@@ -35,11 +35,13 @@ export function LabourReportClient({
   to,
   departments,
   rows,
+  showMoney = true,
 }: {
   from: string
   to: string
   departments: DepartmentTotal[]
   rows: LabourReportRow[]
+  showMoney?: boolean
 }) {
   const router = useRouter()
   const [f, setF] = useState(from)
@@ -66,6 +68,22 @@ export function LabourReportClient({
   const maxHours = Math.max(1, ...departments.map((d) => d.hours))
 
   function exportCsv() {
+    if (!showMoney) {
+      downloadCsv(`labour-hours-${from}-to-${to}.csv`, [
+        ["Date", "Job", "Department", "Description", "Category", "Hours"],
+        ...rows.map((r) => [
+          r.date,
+          r.jobNumber,
+          DEPARTMENTS.find((d) => d.key === r.department)?.label ?? r.department,
+          r.description,
+          r.category,
+          r.hours.toFixed(1),
+        ]),
+        [],
+        ["", "", "", "", "TOTAL", totalHours.toFixed(1)],
+      ])
+      return
+    }
     downloadCsv(`labour-hours-${from}-to-${to}.csv`, [
       ["Date", "Job", "Department", "Description", "Category", "Hours", "Rate", "Amount"],
       ...rows.map((r) => [
@@ -124,12 +142,14 @@ export function LabourReportClient({
         <span className="rounded-md border border-border bg-accent px-3 py-1.5 text-sm font-medium text-foreground">
           Labour Hours
         </span>
-        <Link
-          href={`/reports/vat?from=${from}&to=${to}`}
-          className="rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
-        >
-          VAT Return
-        </Link>
+        {showMoney && (
+          <Link
+            href={`/reports/vat?from=${from}&to=${to}`}
+            className="rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
+          >
+            VAT Return
+          </Link>
+        )}
         <div className="ml-auto flex flex-wrap gap-2">
           <GhostButton onClick={() => preset("month")}>This Month</GhostButton>
           <GhostButton onClick={() => preset("quarter")}>This Quarter</GhostButton>
@@ -140,7 +160,11 @@ export function LabourReportClient({
       {/* Headline metrics */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Metric label="Total labour hours" value={fmtHours(totalHours)} />
-        <Metric label="Labour value" value={money(totalAmount)} tone="pos" />
+        {showMoney ? (
+          <Metric label="Labour value" value={money(totalAmount)} tone="pos" />
+        ) : (
+          <Metric label="Jobs" value={String(departments.reduce((s, d) => s + d.jobCount, 0))} sub="across departments" />
+        )}
         <Metric label="Labour lines" value={String(totalLines)} />
         <Metric label="Departments" value={String(departments.filter((d) => d.hours > 0).length)} sub="with logged hours" />
       </div>
@@ -167,7 +191,8 @@ export function LabourReportClient({
                       {d.label}
                     </span>
                     <span className="text-muted-foreground">
-                      <span className="font-semibold text-foreground">{fmtHours(d.hours)}</span> · {money(d.amount)} ·{" "}
+                      <span className="font-semibold text-foreground">{fmtHours(d.hours)}</span> ·{" "}
+                      {showMoney && <>{money(d.amount)} · </>}
                       {d.jobCount} {d.jobCount === 1 ? "job" : "jobs"}
                     </span>
                   </div>
@@ -202,7 +227,7 @@ export function LabourReportClient({
                   <th className="pb-2 pr-3 font-medium">Department</th>
                   <th className="pb-2 pr-3 font-medium">Description</th>
                   <th className="pb-2 pr-3 text-right font-medium">Hours</th>
-                  <th className="pb-2 pl-3 text-right font-medium">Amount</th>
+                  {showMoney && <th className="pb-2 pl-3 text-right font-medium">Amount</th>}
                 </tr>
               </thead>
               <tbody>
@@ -218,7 +243,7 @@ export function LabourReportClient({
                     </td>
                     <td className="py-2 pr-3">{r.description}</td>
                     <td className="py-2 pr-3 text-right tabular-nums">{r.hours ? r.hours.toFixed(1) : "—"}</td>
-                    <td className="py-2 pl-3 text-right tabular-nums">{money(r.amount)}</td>
+                    {showMoney && <td className="py-2 pl-3 text-right tabular-nums">{money(r.amount)}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -228,7 +253,7 @@ export function LabourReportClient({
                     Total
                   </td>
                   <td className="pt-3 pr-3 text-right tabular-nums">{totalHours.toFixed(1)}</td>
-                  <td className="pt-3 pl-3 text-right tabular-nums">{money(totalAmount)}</td>
+                  {showMoney && <td className="pt-3 pl-3 text-right tabular-nums">{money(totalAmount)}</td>}
                 </tr>
               </tfoot>
             </table>

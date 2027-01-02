@@ -2,6 +2,26 @@ import { createClient } from "@/lib/supabase/server"
 import { getShellUser } from "@/lib/shell-user"
 import { AppShell } from "@/components/app-shell"
 import { ReportsClient } from "@/components/reports-client"
+import { canViewFinancials } from "@/lib/rbac/visibility"
+
+const EMPTY_SUMMARY = {
+  salesSubtotal: 0,
+  salesVat: 0,
+  salesTotal: 0,
+  collected: 0,
+  outstanding: 0,
+  partsSales: 0,
+  labourSales: 0,
+  purchaseSubtotal: 0,
+  purchaseVat: 0,
+  purchaseTotal: 0,
+  payable: 0,
+  stockValue: 0,
+  netVat: 0,
+  grossProfit: 0,
+  invoiceCount: 0,
+  poCount: 0,
+}
 
 export const metadata = { title: "Reports · SHWURX Auto Service Center" }
 
@@ -25,7 +45,15 @@ export default async function ReportsPage({
   const def = monthRange()
   const from = sp.from || def.from
   const to = sp.to || def.to
-  const toEnd = `${to}T23:59:59`
+  if (!canViewFinancials(shellUser.permissions)) {
+    return (
+      <AppShell user={shellUser}>
+        <div className="mx-auto max-w-6xl">
+          <ReportsClient from={from} to={to} summary={EMPTY_SUMMARY} invoices={[]} purchases={[]} showMoney={false} />
+        </div>
+      </AppShell>
+    )
+  }
 
   const [{ data: invoices }, { data: pos }, { data: bills }, { data: items }] = await Promise.all([
     supabase

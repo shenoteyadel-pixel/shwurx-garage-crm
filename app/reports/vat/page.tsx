@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server"
 import { getShellUser } from "@/lib/shell-user"
+import { requirePageAccess } from "@/lib/rbac/context"
 import { getSettings } from "@/lib/settings"
 import { AppShell } from "@/components/app-shell"
 import { VatReportView } from "@/components/vat-report-view"
@@ -12,6 +13,7 @@ export default async function VatReportPage({
 }: {
   searchParams: Promise<{ from?: string; to?: string; pdf?: string }>
 }) {
+  await requirePageAccess(["reports.financial", "payments.view"], "VAT Return")
   const sp = await searchParams
   const shellUser = await getShellUser()
   const supabase = await createClient()

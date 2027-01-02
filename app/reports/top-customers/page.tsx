@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server"
 import { getShellUser } from "@/lib/shell-user"
+import { requirePageAccess } from "@/lib/rbac/context"
 import { AppShell } from "@/components/app-shell"
 import { TopCustomersClient, type RankedRow } from "@/components/top-customers-client"
 
@@ -54,6 +55,7 @@ export default async function TopCustomersPage({
 }: {
   searchParams: Promise<{ from?: string; to?: string }>
 }) {
+  await requirePageAccess(["reports.financial", "payments.view"], "Top Customers")
   const sp = await searchParams
   const shellUser = await getShellUser()
   const supabase = await createClient()

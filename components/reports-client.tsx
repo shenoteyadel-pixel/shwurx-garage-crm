@@ -65,12 +65,14 @@ export function ReportsClient({
   summary,
   invoices,
   purchases,
+  showMoney = true,
 }: {
   from: string
   to: string
   summary: Summary
   invoices: InvoiceRow[]
   purchases: PurchaseRow[]
+  showMoney?: boolean
 }) {
   const router = useRouter()
   const [f, setF] = useState(from)
@@ -165,24 +167,28 @@ export function ReportsClient({
         >
           Labour Hours
         </Link>
-        <Link
-          href={`/reports/vat?from=${from}&to=${to}`}
-          className="rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
-        >
-          VAT Return
-        </Link>
-        <Link
-          href="/reports/top-customers"
-          className="rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
-        >
-          Top Customers
-        </Link>
-        <Link
-          href="/reports/staff-targets"
-          className="rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
-        >
-          Staff Targets
-        </Link>
+        {showMoney && (
+          <>
+            <Link
+              href={`/reports/vat?from=${from}&to=${to}`}
+              className="rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
+            >
+              VAT Return
+            </Link>
+            <Link
+              href="/reports/top-customers"
+              className="rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
+            >
+              Top Customers
+            </Link>
+            <Link
+              href="/reports/staff-targets"
+              className="rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
+            >
+              Staff Targets
+            </Link>
+          </>
+        )}
         <div className="ml-auto flex flex-wrap gap-2">
           <GhostButton onClick={() => preset("month")}>This Month</GhostButton>
           <GhostButton onClick={() => preset("quarter")}>This Quarter</GhostButton>
@@ -190,6 +196,16 @@ export function ReportsClient({
         </div>
       </div>
 
+      {!showMoney ? (
+        <Card className="p-5">
+          <h2 className="font-semibold">Financial figures are restricted</h2>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            Sales, purchases, VAT and stock values are only visible to finance staff. Open Labour Hours to see workshop
+            hours for this period.
+          </p>
+        </Card>
+      ) : (
+      <>
       {/* Headline metrics */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Metric label="Sales (incl. VAT)" value={money(summary.salesTotal)} sub={`${summary.invoiceCount} invoices`} />
@@ -257,6 +273,8 @@ export function ReportsClient({
           </dl>
         </Card>
       </div>
+      </>
+      )}
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server"
 import { getShellUser } from "@/lib/shell-user"
+import { canViewFinancials } from "@/lib/rbac/visibility"
 import { AppShell } from "@/components/app-shell"
 import { LabourReportClient } from "@/components/labour-report-client"
 import {
@@ -131,12 +132,19 @@ export default async function LabourReportPage({
   }
 
   const departments = DEPARTMENTS.map((d) => totalsMap.get(d.key)!)
+  const showMoney = canViewFinancials(shellUser.permissions)
   rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.hours - a.hours))
 
   return (
     <AppShell user={shellUser}>
       <div className="mx-auto max-w-6xl">
-        <LabourReportClient from={from} to={to} departments={departments} rows={rows} />
+        <LabourReportClient
+          from={from}
+          to={to}
+          departments={showMoney ? departments : departments.map((d) => ({ ...d, amount: 0 }))}
+          rows={showMoney ? rows : rows.map((r) => ({ ...r, rate: 0, amount: 0 }))}
+          showMoney={showMoney}
+        />
       </div>
     </AppShell>
   )

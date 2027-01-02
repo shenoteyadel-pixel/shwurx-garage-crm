@@ -47,7 +47,7 @@ export function bandFor(score: number): Band {
 
 export function roleGroup(role: string): RoleGroup {
   if (role === "technician") return "technician"
-  if (["master_technician", "ep_manager", "workshop_manager", "workshop_supervisor"].includes(role)) return "lead"
+  if (["workshop_engineer", "master_technician", "ep_manager", "workshop_manager", "workshop_supervisor"].includes(role)) return "lead"
   if (role === "service_advisor") return "advisor"
   if (["parts_manager", "parts", "parts_staff"].includes(role)) return "parts"
   return "general"

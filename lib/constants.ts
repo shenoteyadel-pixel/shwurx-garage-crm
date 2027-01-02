@@ -75,7 +75,7 @@ export const PRICE_ROLES = ["admin", "management", "advisor", "accounts", "parts
 
 export function canViewPrices(role: string | null | undefined): boolean {
   if (!role) return false
-  return !["technician", "master_technician", "ep_manager"].includes(role)
+  return !["technician", "master_technician", "ep_manager", "workshop_engineer"].includes(role)
 }
 
 export const QC_STATUSES = [

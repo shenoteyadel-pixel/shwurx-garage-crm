@@ -8,6 +8,7 @@ export type Role =
   | "general_manager"
   | "workshop_manager"
   | "workshop_supervisor"
+  | "workshop_engineer"
   | "master_technician"
   | "ep_manager"
   | "service_advisor"
@@ -53,6 +54,7 @@ export const ROLE_LIST: RoleMeta[] = [
   { value: "general_manager", team: "management", label: "General Manager", description: "Full operational access; cannot edit the permission matrix.", home: "/", staff: true },
   { value: "workshop_manager", team: "workshop", label: "Workshop Manager", description: "Runs the workshop: creates and assigns job cards, manages technicians and job flow.", home: "/flow", staff: true },
   { value: "workshop_supervisor", team: "workshop", label: "Workshop Supervisor", description: "Assigns and manages workshop jobs and technicians.", home: "/flow", staff: true },
+  { value: "workshop_engineer", team: "workshop", label: "Workshop Engineer", description: "Senior technical authority: does everything a Master Technician and a Technician can do on any job card, assigns and reassigns masters and tasks, and makes the final technical decision and QC. No prices or invoices.", home: "/master", staff: true },
   { value: "master_technician", team: "workshop", label: "Master Technician", description: "Leads assigned job cards: splits work into technician tasks, tracks progress and performs technical QC. No prices or invoices.", home: "/master", staff: true },
   { value: "ep_manager", team: "workshop", label: "Electrical & Programming Manager", description: "Runs the electrical and programming section: leads those job cards, assigns electricians, arranges the work and sees their own section target and programming commission. No prices or invoices.", home: "/master", staff: true },
   { value: "service_advisor", team: "front_office", label: "Service Advisor", description: "Job card control only: customers, vehicles, job cards and their quotations/invoices at selling price. No reports, garage finances, purchase costs or profit.", home: "/jobs", staff: true },

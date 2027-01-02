@@ -71,13 +71,12 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
           { href: localePath(lang, "/automotive-lab"), label: ar ? "مختبر السيارات" : "Automotive Lab" },
         ]}
         more={[
-          { on: doc.catalog.estimatorPage.visible, href: "/estimate", en: "Get an estimate", ar: "احصل على تقدير" },
-          { on: doc.catalog.packagesPage.visible, href: "/packages", en: "Service packages", ar: "باقات الخدمة" },
-          { on: doc.catalog.projectsPage.visible, href: "/projects", en: "Our projects", ar: "أعمالنا" },
+          { on: doc.catalog.estimatorPage.visible, href: "/estimate", en: "Estimate", ar: "تقدير" },
+          { on: doc.catalog.packagesPage.visible, href: "/packages", en: "Packages", ar: "الباقات" },
+          { on: doc.catalog.projectsPage.visible, href: "/projects", en: "Projects", ar: "أعمالنا" },
         ]
           .filter((l) => l.on)
           .map((l) => ({ href: localePath(lang, l.href), label: ar ? l.ar : l.en }))}
-        moreLabel={ar ? "المزيد" : "More"}
         homeHref={localePath(lang, "/")}
         enquireHref={localePath(lang, doc.pages.appointment.visible ? "/appointment" : "/contact#enquire")}
         enquireLabel={ar ? "احجز موعداً" : "Book an appointment"}

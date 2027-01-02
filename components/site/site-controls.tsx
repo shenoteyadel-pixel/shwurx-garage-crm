@@ -98,7 +98,7 @@ export function SiteControls({ className }: { className?: string }) {
 }
 
 const iconButton =
-  "inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border text-sm font-semibold text-foreground/80 transition hover:bg-accent hover:text-foreground"
+  "inline-flex h-10 w-10 xl:h-9 xl:w-9 2xl:h-10 2xl:w-10 items-center justify-center rounded-lg border border-border text-sm font-semibold text-foreground/80 transition hover:bg-accent hover:text-foreground"
 
 /** Single-button language and theme switches that fit inside the one-line desktop header. */
 export function CompactSiteControls({ className }: { className?: string }) {

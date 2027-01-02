@@ -120,54 +120,75 @@ export function SiteHeader({
           <Link
             href={trackHref}
             aria-label={trackLabel}
-            className="flex h-11 w-11 items-center justify-center rounded-lg border border-border text-foreground transition hover:bg-accent xl:hidden"
+            className="flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground xl:hidden"
           >
-            <Search className="h-5 w-5" strokeWidth={2.25} />
+            <Search className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
           </Link>
           <button
             type="button"
-            className="flex h-11 w-11 items-center justify-center rounded-lg border border-border text-foreground transition hover:bg-accent xl:hidden"
+            className={cn(
+              "flex h-11 w-11 items-center justify-center rounded-full border transition-colors xl:hidden",
+              open
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border text-foreground hover:bg-accent",
+            )}
             onClick={() => setOpen((v) => !v)}
             aria-expanded={open}
             aria-controls="site-mobile-menu"
             aria-label={menuLabel}
           >
-            {open ? <X className="h-5 w-5" strokeWidth={2.25} /> : <Menu className="h-5 w-5" strokeWidth={2.25} />}
+            {open ? <X className="h-5 w-5" strokeWidth={2} aria-hidden="true" /> : <Menu className="h-5 w-5" strokeWidth={2} aria-hidden="true" />}
           </button>
         </div>
       </div>
 
       {open && (
-        <div id="site-mobile-menu" className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-border bg-background xl:hidden">
-          <nav aria-label="Main" className="mx-auto flex max-w-7xl flex-col gap-1 px-4 py-4">
-            {[...nav, ...more].map((l) => {
-              const active = isActive(l.href)
-              return (
-                <Link
-                  key={l.href}
-                  href={l.href}
-                  onClick={() => setOpen(false)}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "flex min-h-12 items-center justify-between rounded-lg px-4 text-base font-semibold transition",
-                    active ? "bg-primary/10 text-primary" : "text-foreground hover:bg-accent",
-                  )}
-                >
-                  {l.label}
-                  <ArrowRight className="h-4 w-4 opacity-50 rtl:rotate-180" aria-hidden="true" />
-                </Link>
-              )
-            })}
-            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div
+          id="site-mobile-menu"
+          className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-border bg-background sm:max-h-[calc(100dvh-72px)] xl:hidden"
+        >
+          <nav aria-label="Main" className="mx-auto flex max-w-7xl flex-col px-4 pb-6 pt-2 lg:px-6">
+            <ul className="grid grid-cols-1 sm:grid-cols-2 sm:gap-x-8">
+              {[...nav, ...more].map((l) => {
+                const active = isActive(l.href)
+                return (
+                  <li key={l.href} className="border-b border-border">
+                    <Link
+                      href={l.href}
+                      onClick={() => setOpen(false)}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "group relative flex min-h-12 items-center justify-between ps-4 text-[15px] font-medium transition-colors",
+                        active ? "text-primary" : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "absolute inset-y-3 start-0 w-0.5 rounded-full bg-primary transition-opacity",
+                          active ? "opacity-100" : "opacity-0",
+                        )}
+                      />
+                      {l.label}
+                      <ArrowRight
+                        className="h-4 w-4 opacity-0 transition-opacity group-hover:opacity-60 rtl:rotate-180"
+                        aria-hidden="true"
+                      />
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+            <div className="mt-6 grid grid-cols-1 gap-2 sm:grid-cols-2">
               <Link
                 href={enquireHref}
                 onClick={() => {
                   setOpen(false)
                   track("cta_click", { label: "enquire_mobile" })
                 }}
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-base font-bold text-primary-foreground"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
               >
-                <CalendarCheck className="h-5 w-5" strokeWidth={2.5} aria-hidden="true" />
+                <CalendarCheck className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
                 {enquireLabel}
               </Link>
               <Link
@@ -176,13 +197,13 @@ export function SiteHeader({
                   setOpen(false)
                   track("cta_click", { label: "customer_login_mobile" })
                 }}
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-border px-4 text-base font-semibold text-foreground hover:bg-accent"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-border px-5 text-sm font-medium text-foreground transition-colors hover:bg-accent"
               >
-                <UserRound className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
+                <UserRound className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
                 {loginLabel}
               </Link>
             </div>
-            <div className="mt-4 border-t border-border pt-4">
+            <div className="mt-6 border-t border-border pt-5">
               <SiteControlsStacked />
             </div>
           </nav>

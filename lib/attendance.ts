@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { dayOffFor, EMPTY_CALENDAR, excusesFor, type WorkCalendar } from "@/lib/holidays"
+import { dayOffFor, EMPTY_CALENDAR, excusesFor, unpaidHolidayFor, type WorkCalendar } from "@/lib/holidays"
 import { approvedMinutes, FULL_DAY_KINDS, PARTIAL_KINDS } from "@/lib/excuses"
 
 export const TZ = "Asia/Dubai"
@@ -287,16 +287,23 @@ export function buildSummaries(
       if (day > today) break
       if (st.start_date && day < st.start_date) continue
       const dayOff = dayOffFor(cal, st.id, st.role, day, s.attendance_off_days, weekdayOf(day))
+      const unpaidHoliday = dayOff ? null : unpaidHolidayFor(cal, st.id, st.role, day)
       if (day >= trackingStart) {
         if (dayOff?.type === "holiday") sum.holidays++
-        else if (!dayOff) sum.eligibleDays++
+        else if (!dayOff && !unpaidHoliday) sum.eligibleDays++
       }
       const r = recs.get(day)
+      const stayedHome = !r || (!r.check_in_at && r.status !== "off")
+      // An unpaid holiday costs exactly one day's pay, never the absence penalty, and only once.
+      if (unpaidHoliday && stayedHome) {
+        if (day < today && day >= trackingStart) sum.unpaidLeaveDays++
+        continue
+      }
       if (!r) {
         if (!dayOff && day < today && day >= trackingStart && !coverFullDay(day)) sum.absent++
         continue
       }
-      if (dayOff && r.check_in_at && r.status !== "leave" && r.status !== "sick") {
+      if ((dayOff || unpaidHoliday) && r.check_in_at && r.status !== "leave" && r.status !== "sick") {
         // Working on a holiday or day off: log the hours, never a late fine or absence.
         if (!r.check_out_at && day < today) {
           sum.missingCheckout++
@@ -324,15 +331,18 @@ export function buildSummaries(
         const lateExcuse = dayExcuses.find((x) => x.kind === "late_arrival")
         const waived = lateExcuse ? Math.min(rawLate, approvedMinutes(lateExcuse)) : 0
         const late = rawLate - waived
+        let dayUnpaid = 0
         if (waived > 0) {
           sum.excusedLateMinutes += waived
-          if (lateExcuse?.pay_treatment === "unpaid") sum.unpaidMinutes += waived
+          if (lateExcuse?.pay_treatment === "unpaid") dayUnpaid += waived
         }
         for (const x of dayExcuses) {
           if (x.kind !== "late_arrival" && PARTIAL_KINDS.includes(x.kind) && x.pay_treatment === "unpaid") {
-            sum.unpaidMinutes += approvedMinutes(x)
+            dayUnpaid += approvedMinutes(x)
           }
         }
+        // Overlapping unpaid excuses can never deduct more than one shift for a single day.
+        sum.unpaidMinutes += Math.min(dayUnpaid, scheduled)
         // A saved "late" status from a self check-in can be out of date after the late rule changes,
         // so only a manual "late" mark counts without late minutes.
         if (late > 0 || (r.status === "late" && r.source === "manual")) {

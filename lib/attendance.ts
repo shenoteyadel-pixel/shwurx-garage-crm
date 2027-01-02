@@ -308,9 +308,13 @@ export function buildSummaries(
         sum.offDayWorkedMinutes += w
         continue
       }
-      if (r.status === "leave") sum.leave++
-      else if (r.status === "sick") sum.sick++
-      else if (r.status === "absent") {
+      // An approved excuse decides pay for the day (e.g. unpaid leave); otherwise the manual mark stands.
+      if (r.status === "leave" || r.status === "sick") {
+        if (!coverFullDay(day)) {
+          if (r.status === "leave") sum.leave++
+          else sum.sick++
+        }
+      } else if (r.status === "absent") {
         if (!dayOff && !coverFullDay(day)) sum.absent++
       } else if (r.status === "off") continue
       else if (r.check_in_at) {

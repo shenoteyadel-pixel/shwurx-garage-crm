@@ -27,10 +27,17 @@ export interface ExcuseRequest {
   decided_by: string | null
   decided_at: string | null
   created_at: string
+  attachment_path: string | null
+  attachment_name: string | null
 }
 
 export const EXCUSE_COLUMNS =
-  "id, user_id, kind, work_date, full_day, start_time, end_time, minutes, reason, status, pay_treatment, approved_minutes, decision_note, decided_by, decided_at, created_at"
+  "id, user_id, kind, work_date, full_day, start_time, end_time, minutes, reason, status, pay_treatment, approved_minutes, decision_note, decided_by, decided_at, created_at, attachment_path, attachment_name"
+
+/** Blob folder for excuse documents; served only by /api/excuse-file. */
+export const EXCUSE_FILE_PREFIX = "hr-excuses/"
+export const EXCUSE_FILE_MAX_BYTES = 8 * 1024 * 1024
+export const EXCUSE_FILE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf"]
 
 export const EXCUSE_KIND_LABEL: Record<ExcuseKind, string> = {
   late_arrival: "Late arrival",

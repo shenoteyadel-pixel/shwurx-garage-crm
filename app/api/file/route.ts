@@ -28,6 +28,8 @@ export async function GET(request: NextRequest) {
   if (pathname.startsWith(BACKUP_PREFIX)) return new NextResponse("Not found", { status: 404 })
   // Technician media is served by /api/technician-media, which enforces job access.
   if (pathname.startsWith("technician-media/")) return new NextResponse("Not found", { status: 404 })
+  // Excuse documents (e.g. sick notes) are served by /api/excuse-file, which checks owner/manager access.
+  if (pathname.startsWith("hr-excuses/")) return new NextResponse("Not found", { status: 404 })
 
   try {
     const result = await get(pathname, {

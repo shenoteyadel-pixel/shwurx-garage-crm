@@ -1,12 +1,18 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { del, put } from "@vercel/blob"
 import { createServiceClient } from "@/lib/supabase/server"
 import { ctxCan, requireStaff } from "@/lib/rbac/context"
 import { localDate } from "@/lib/attendance"
+import { notifyAttendanceManagers, notifyUsers } from "@/lib/attendance-notify"
 import {
   EXCUSE_COLUMNS,
+  EXCUSE_FILE_MAX_BYTES,
+  EXCUSE_FILE_PREFIX,
+  EXCUSE_FILE_TYPES,
   EXCUSE_KIND_LABEL,
+  EXCUSE_STATUS_LABEL,
   FULL_DAY_KINDS,
   PARTIAL_KINDS,
   type ExcuseKind,
@@ -14,7 +20,17 @@ import {
   type PayTreatment,
 } from "@/lib/excuses"
 
-type Result = { ok: true } | { ok: false; error: string }
+type Result = { ok: true; id?: string } | { ok: false; error: string }
+
+const LINK = "/attendance/excuses"
+
+async function safeNotify(fn: () => Promise<void>) {
+  try {
+    await fn()
+  } catch (e) {
+    console.error("[excuses] notify failed:", (e as Error).message)
+  }
+}
 
 export interface ExcuseInput {
   kind: ExcuseKind
@@ -112,6 +128,63 @@ export async function submitExcuse(input: ExcuseInput): Promise<Result> {
     return { ok: false, error: "Could not send the request. Try again." }
   }
   await audit(svc, { request_id: data.id, action: "submit", after: data, actor: ctx.userId })
+  await notifyAttendanceManagers(
+    {
+      title: `${ctx.name || "An employee"} sent a request`,
+      body: `${EXCUSE_KIND_LABEL[input.kind]} · ${date}`,
+      type: "info",
+      link: LINK,
+    },
+    ctx.userId,
+  )
+  revalidateAll()
+  return { ok: true, id: data.id as string }
+}
+
+/** Adds or replaces the supporting document (sick note, photo, PDF) on the employee's own open request. */
+export async function attachExcuseDocument(formData: FormData): Promise<Result> {
+  const ctx = await requireStaff()
+  const id = String(formData.get("id") ?? "")
+  const file = formData.get("file")
+  if (!UUID.test(id)) return { ok: false, error: "Request not found." }
+  if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Choose a file." }
+  if (file.size > EXCUSE_FILE_MAX_BYTES) return { ok: false, error: "File is too large (max 8 MB)." }
+  if (!EXCUSE_FILE_TYPES.includes(file.type)) return { ok: false, error: "Use a photo (JPG, PNG, WEBP, HEIC) or a PDF." }
+
+  const { svc, req } = await loadOwn(id, ctx.userId)
+  if (!req) return { ok: false, error: "Request not found." }
+  if (!OPEN.includes(req.status)) return { ok: false, error: "You can only add documents to waiting requests." }
+
+  const ext = file.type === "application/pdf" ? "pdf" : file.type.split("/")[1]
+  const pathname = `${EXCUSE_FILE_PREFIX}${ctx.userId}/${id}-${Date.now()}.${ext}`
+  const name = file.name.replace(/[^\w.\- ]+/g, "_").slice(0, 120) || `document.${ext}`
+  try {
+    await put(pathname, file, { access: "private", contentType: file.type, addRandomSuffix: true })
+  } catch (e) {
+    console.error("[excuses] upload failed:", (e as Error).message)
+    return { ok: false, error: "Could not upload the file. Try again." }
+  }
+
+  const { data: saved } = await svc
+    .from("hr_excuse_requests")
+    .select("attachment_path")
+    .eq("id", id)
+    .maybeSingle()
+  const { data, error } = await svc
+    .from("hr_excuse_requests")
+    .update({ attachment_path: pathname, attachment_name: name, updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .eq("user_id", ctx.userId)
+    .in("status", OPEN)
+    .select(EXCUSE_COLUMNS)
+    .maybeSingle()
+  if (error || !data) {
+    await del(pathname).catch(() => {})
+    return { ok: false, error: "Could not save the document." }
+  }
+  const old = saved?.attachment_path as string | null
+  if (old && old !== pathname) await del(old).catch(() => {})
+  await audit(svc, { request_id: id, action: "update", before: req, after: data, note: "document attached", actor: ctx.userId })
   revalidateAll()
   return { ok: true }
 }
@@ -163,6 +236,14 @@ export async function replyToExcuse(id: string, info: string): Promise<Result> {
     .maybeSingle()
   if (error || !data) return { ok: false, error: "Could not send your answer." }
   await audit(svc, { request_id: id, action: "update", before: req, after: data, note: extra, actor: ctx.userId })
+  await safeNotify(() =>
+    notifyUsers(req.decided_by && req.decided_by !== ctx.userId ? [req.decided_by] : [], {
+      title: `${ctx.name || "An employee"} answered your question`,
+      body: EXCUSE_KIND_LABEL[req.kind],
+      type: "info",
+      link: LINK,
+    }),
+  )
   revalidateAll()
   return { ok: true }
 }
@@ -228,6 +309,14 @@ export async function decideExcuse(id: string, d: ExcuseDecision): Promise<Resul
     return { ok: false, error: "Could not save the decision." }
   }
   await audit(svc, { request_id: id, action: "decide", before: req, after: data, note, actor: ctx.userId })
+  await safeNotify(() =>
+    notifyUsers([req.user_id], {
+      title: `Your request: ${EXCUSE_STATUS_LABEL[d.status]}`,
+      body: `${EXCUSE_KIND_LABEL[req.kind]} · ${req.work_date}${note ? ` — ${note}` : ""}`.slice(0, 300),
+      type: d.status === "rejected" ? "warning" : "info",
+      link: LINK,
+    }),
+  )
   revalidateAll()
   return { ok: true }
 }

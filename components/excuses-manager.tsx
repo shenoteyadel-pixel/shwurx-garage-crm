@@ -2,10 +2,19 @@
 
 import { useState, useTransition } from "react"
 import Link from "next/link"
-import { ArrowLeft, FilePlus2 } from "lucide-react"
+import { ArrowLeft, FilePlus2, Paperclip } from "lucide-react"
 import { Badge, Button, Card, Field, Input, Select, Textarea } from "@/components/ui"
-import { cancelExcuse, decideExcuse, replyToExcuse, submitExcuse, type ExcuseDecision } from "@/lib/actions-excuses"
 import {
+  attachExcuseDocument,
+  cancelExcuse,
+  decideExcuse,
+  replyToExcuse,
+  submitExcuse,
+  type ExcuseDecision,
+} from "@/lib/actions-excuses"
+import {
+  EXCUSE_FILE_MAX_BYTES,
+  EXCUSE_FILE_TYPES,
   EXCUSE_KIND_LABEL,
   EXCUSE_STATUS_LABEL,
   FULL_DAY_KINDS,
@@ -45,6 +54,22 @@ function today() {
   return new Date().toLocaleDateString("en-CA")
 }
 
+const FILE_ACCEPT = EXCUSE_FILE_TYPES.join(",")
+
+function checkFile(file: File | null): string | null {
+  if (!file) return null
+  if (file.size > EXCUSE_FILE_MAX_BYTES) return "File is too large (max 8 MB)."
+  if (!EXCUSE_FILE_TYPES.includes(file.type)) return "Use a photo (JPG, PNG, WEBP, HEIC) or a PDF."
+  return null
+}
+
+function uploadDocument(id: string, file: File) {
+  const fd = new FormData()
+  fd.set("id", id)
+  fd.set("file", file)
+  return attachExcuseDocument(fd)
+}
+
 function RequestLine({ r, name }: { r: ExcuseRequest; name?: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
@@ -59,6 +84,17 @@ function RequestLine({ r, name }: { r: ExcuseRequest; name?: string }) {
         {r.status === "partially_approved" && r.approved_minutes != null && ` · ${fmtMinutes(r.approved_minutes)} approved`}
       </p>
       <p className="whitespace-pre-line text-pretty text-sm leading-relaxed text-foreground">{r.reason}</p>
+      {r.attachment_path && (
+        <a
+          href={`/api/excuse-file?id=${r.id}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex w-fit items-center gap-1 text-sm text-foreground underline underline-offset-4 hover:text-muted-foreground"
+        >
+          <Paperclip className="h-4 w-4" aria-hidden="true" />
+          {r.attachment_name || "Document"}
+        </a>
+      )}
       {r.decision_note && (
         <p className="text-pretty text-sm leading-relaxed text-muted-foreground">
           <span className="font-medium text-foreground">Manager: </span>
@@ -75,6 +111,7 @@ function NewRequestForm({ onDone }: { onDone: () => void }) {
   const [start, setStart] = useState("")
   const [end, setEnd] = useState("")
   const [reason, setReason] = useState("")
+  const [file, setFile] = useState<File | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
   const fullDay = FULL_DAY_KINDS.includes(kind)
@@ -83,6 +120,8 @@ function NewRequestForm({ onDone }: { onDone: () => void }) {
   function submit(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
+    const fileError = checkFile(file)
+    if (fileError) return setError(fileError)
     startTransition(async () => {
       const res = await submitExcuse({
         kind,
@@ -91,8 +130,15 @@ function NewRequestForm({ onDone }: { onDone: () => void }) {
         end_time: fullDay ? undefined : end,
         reason,
       })
-      if (res.ok) onDone()
-      else setError(res.error)
+      if (!res.ok) return setError(res.error)
+      if (file && res.id) {
+        const up = await uploadDocument(res.id, file)
+        if (!up.ok) {
+          setError(`Request sent, but the document failed: ${up.error} You can add it from "My requests".`)
+          return
+        }
+      }
+      onDone()
     })
   }
 
@@ -130,6 +176,13 @@ function NewRequestForm({ onDone }: { onDone: () => void }) {
           hint={kind === "attendance_correction" ? "Say what is wrong, e.g. forgot to check out at 18:00." : undefined}
         >
           <Textarea id="x-reason" required minLength={3} maxLength={1000} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+        <Field
+          label="Document (optional)"
+          htmlFor="x-file"
+          hint={kind === "sick_leave" ? "Attach the sick note. Photo or PDF, max 8 MB." : "Photo or PDF, max 8 MB."}
+        >
+          <Input id="x-file" type="file" accept={FILE_ACCEPT} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         </Field>
         {error && (
           <p role="alert" className="text-sm text-red-400">
@@ -181,7 +234,24 @@ function MyRequest({ r }: { r: ExcuseRequest }) {
         </div>
       )}
       {open && (
-        <div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border px-3 py-1.5 text-sm text-foreground hover:bg-muted focus-within:ring-2 focus-within:ring-ring">
+            <Paperclip className="h-4 w-4" aria-hidden="true" />
+            {r.attachment_path ? "Replace document" : "Add document"}
+            <input
+              type="file"
+              accept={FILE_ACCEPT}
+              className="sr-only"
+              disabled={pending}
+              onChange={(e) => {
+                const f = e.target.files?.[0] ?? null
+                e.target.value = ""
+                const fileError = checkFile(f)
+                if (fileError) return setError(fileError)
+                if (f) run(() => uploadDocument(r.id, f))
+              }}
+            />
+          </label>
           <Button variant="outline" size="sm" disabled={pending} onClick={() => run(() => cancelExcuse(r.id))}>
             Cancel request
           </Button>
